@@ -5,6 +5,7 @@ import '../core/models.dart';
 import '../core/calculator.dart';
 import 'shared.dart';
 import 'tasks.dart';
+import 'expressive.dart';
 
 class Dashboard extends StatelessWidget {
   final AppStore store;
@@ -333,12 +334,28 @@ class _NextLessonCardState extends State<NextLessonCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            s.diary!.subject(lesson.subject).name,
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              color: scheme.onPrimaryContainer,
-              fontWeight: FontWeight.w500,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  s.diary!.subject(lesson.subject).name,
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    color: scheme.onPrimaryContainer,
+                    fontWeight: ExpressiveTheme.of(context)
+                        ? FontWeight.w800
+                        : FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (ExpressiveTheme.of(context)) ...[
+                const SizedBox(width: 16),
+                ExpressiveMedallion(
+                  icon: Icons.auto_stories_rounded,
+                  size: MediaQuery.sizeOf(context).width < 500 ? 60 : 80,
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 8),
           Text(

@@ -1,7 +1,7 @@
 name: schoolhub
 description: Independent, offline-first Linux, Windows and Android school diary with BilimClass sign-in. No platform affiliation.
 publish_to: none
-version: 0.2.2+10
+version: 0.2.3+11
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:

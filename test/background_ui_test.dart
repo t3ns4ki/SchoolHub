@@ -106,9 +106,9 @@ void main() {
       expect(store.backgroundPath, isEmpty);
       expect(find.byKey(const ValueKey('custom-background')), findsNothing);
       expect(await tester.runAsync(original.exists), isTrue);
-      await tester.ensureVisible(find.text('Material You'));
+      await tester.ensureVisible(find.text('Material 3 Expressive'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Material You'));
+      await tester.tap(find.text('Material 3 Expressive'));
       await tester.pumpAndSettle();
       expect(store.design, 'materialYou');
       expect(tester.takeException(), isNull);

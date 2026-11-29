@@ -10,6 +10,7 @@ import 'settings.dart';
 import 'shared.dart';
 import 'motion.dart';
 import 'glass.dart';
+import 'expressive.dart';
 import 'bilimclass_login.dart';
 
 class AppShell extends StatefulWidget {
@@ -112,200 +113,216 @@ class _AppShellState extends State<AppShell> {
         if (!didPop && phone && selected != 0) setState(() => selected = 0);
       },
       child: GlassBackdrop(
-        child: Scaffold(
-          backgroundColor: glass ? Colors.transparent : null,
-          bottomNavigationBar: rail
-              ? null
-              : GlassSurface(
-                  radius: 28,
-                  margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  child: NavigationBar(
-                    selectedIndex: selected,
-                    labelBehavior: phone && width < 400
-                        ? NavigationDestinationLabelBehavior.alwaysHide
-                        : NavigationDestinationLabelBehavior.onlyShowSelected,
-                    onDestinationSelected: (i) => setState(() => selected = i),
-                    destinations: [
-                      for (var i = 0; i < keys.length; i++)
-                        NavigationDestination(
-                          key: ValueKey('nav-${keys[i]}'),
-                          icon: Icon(icons[i]),
-                          label: s.t(keys[i]),
-                        ),
-                    ],
+        child: ExpressiveBackdrop(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            bottomNavigationBar: rail
+                ? null
+                : GlassSurface(
+                    radius: 28,
+                    margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: ExpressiveChrome(
+                      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      child: NavigationBar(
+                        selectedIndex: selected,
+                        labelBehavior: phone && width < 400
+                            ? NavigationDestinationLabelBehavior.alwaysHide
+                            : NavigationDestinationLabelBehavior
+                                  .onlyShowSelected,
+                        onDestinationSelected: (i) =>
+                            setState(() => selected = i),
+                        destinations: [
+                          for (var i = 0; i < keys.length; i++)
+                            NavigationDestination(
+                              key: ValueKey('nav-${keys[i]}'),
+                              icon: Icon(icons[i]),
+                              label: s.t(keys[i]),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-          body: SafeArea(
-            child: Row(
-              children: [
-                if (rail)
-                  GlassSurface(
-                    margin: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-                    child: NavigationRail(
-                      extended: width >= 1280,
-                      minExtendedWidth: 224,
-                      backgroundColor: glass
-                          ? Colors.transparent
-                          : scheme.surfaceContainerLow,
-                      selectedIndex: selected,
-                      onDestinationSelected: (i) =>
-                          setState(() => selected = i),
-                      labelType: width >= 1280
-                          ? NavigationRailLabelType.none
-                          : NavigationRailLabelType.all,
-                      leading: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 24),
-                        child: width >= 1280
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
+            body: SafeArea(
+              child: Row(
+                children: [
+                  if (rail)
+                    GlassSurface(
+                      margin: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+                      child: ExpressiveChrome(
+                        margin: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+                        child: NavigationRail(
+                          extended: width >= 1280,
+                          minExtendedWidth: 224,
+                          backgroundColor: glass
+                              ? Colors.transparent
+                              : scheme.surfaceContainerLow,
+                          selectedIndex: selected,
+                          onDestinationSelected: (i) =>
+                              setState(() => selected = i),
+                          labelType: width >= 1280
+                              ? NavigationRailLabelType.none
+                              : NavigationRailLabelType.all,
+                          leading: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 24),
+                            child: width >= 1280
+                                ? Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Symbols.school,
+                                        size: 32,
+                                        color: scheme.primary,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        'SchoolHub',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ],
+                                  )
+                                : Icon(
                                     Symbols.school,
                                     size: 32,
                                     color: scheme.primary,
                                   ),
-                                  const SizedBox(width: 12),
-                                  Text(
-                                    'SchoolHub',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge
-                                        ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          destinations: [
+                            for (var i = 0; i < keys.length; i++)
+                              NavigationRailDestination(
+                                icon: Icon(
+                                  icons[i],
+                                  key: ValueKey('nav-${keys[i]}'),
+                                ),
+                                label: Text(s.t(keys[i])),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        GlassSurface(
+                          radius: 24,
+                          margin: const EdgeInsets.fromLTRB(8, 12, 12, 8),
+                          child: ExpressiveChrome(
+                            margin: const EdgeInsets.fromLTRB(8, 12, 12, 8),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: width < 600 ? 16 : 28,
+                                vertical: 12,
+                              ),
+                              child: Row(
+                                children: [
+                                  if (!rail) ...[
+                                    Icon(Symbols.school, color: scheme.primary),
+                                    const SizedBox(width: 8),
+                                    if (!phone || width >= 400)
+                                      const Text(
+                                        'SchoolHub',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    const Spacer(),
+                                  ],
+                                  if (rail)
+                                    Expanded(
+                                      child: Wrap(
+                                        spacing: 8,
+                                        children: [
+                                          Chip(
+                                            avatar: Icon(
+                                              s.source == 'bilimclass'
+                                                  ? Icons.cloud_done_outlined
+                                                  : s.source == 'manual'
+                                                  ? Icons.file_present_outlined
+                                                  : Icons.science_outlined,
+                                              size: 16,
+                                            ),
+                                            label: Text(s.t(s.source)),
+                                            side: BorderSide.none,
+                                            backgroundColor:
+                                                scheme.secondaryContainer,
+                                          ),
+                                          Chip(
+                                            avatar: const Icon(
+                                              Icons.offline_pin_outlined,
+                                              size: 16,
+                                            ),
+                                            label: Text(s.t('offline')),
+                                            side: BorderSide.none,
+                                            backgroundColor:
+                                                scheme.surfaceContainerLow,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  TextButton(
+                                    key: const ValueKey('connect-bilimclass'),
+                                    onPressed: s.busy ? null : connect,
+                                    child: const Text('BilimClass'),
+                                  ),
+                                  s.busy || working
+                                      ? ExpressiveLoader(
+                                          size: 48,
+                                          animated: s.animations,
+                                          label: s.t('refresh'),
+                                        )
+                                      : IconButton(
+                                          tooltip: s.t('refresh'),
+                                          onPressed: () =>
+                                              s.source == 'bilimclass' &&
+                                                  !s.bilimclassConnected
+                                              ? connect()
+                                              : action(s.refresh),
+                                          icon: const Icon(Icons.sync),
+                                        ),
+                                  const Padding(
+                                    padding: EdgeInsets.only(left: 8),
+                                    child: SchoolHubAvatar(),
                                   ),
                                 ],
-                              )
-                            : Icon(
-                                Symbols.school,
-                                size: 32,
-                                color: scheme.primary,
                               ),
-                      ),
-                      destinations: [
-                        for (var i = 0; i < keys.length; i++)
-                          NavigationRailDestination(
-                            icon: Icon(
-                              icons[i],
-                              key: ValueKey('nav-${keys[i]}'),
                             ),
-                            label: Text(s.t(keys[i])),
                           ),
+                        ),
+                        if (!rail)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(
+                              s.t(s.source),
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                        Expanded(
+                          child:
+                              s.diary == null && selected != 5 && selected != 4
+                              ? _welcome(context)
+                              : Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: width < 600 ? 16 : 32,
+                                  ),
+                                  child: PageEntrance(
+                                    key: ValueKey((
+                                      selected,
+                                      s.source,
+                                      s.sourcePath,
+                                    )),
+                                    child: pages[selected],
+                                  ),
+                                ),
+                        ),
                       ],
                     ),
                   ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      GlassSurface(
-                        radius: 24,
-                        margin: const EdgeInsets.fromLTRB(8, 12, 12, 8),
-                        child: Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: width < 600 ? 16 : 28,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            children: [
-                              if (!rail) ...[
-                                Icon(Symbols.school, color: scheme.primary),
-                                const SizedBox(width: 8),
-                                if (!phone || width >= 400)
-                                  const Text(
-                                    'SchoolHub',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                const Spacer(),
-                              ],
-                              if (rail)
-                                Expanded(
-                                  child: Wrap(
-                                    spacing: 8,
-                                    children: [
-                                      Chip(
-                                        avatar: Icon(
-                                          s.source == 'bilimclass'
-                                              ? Icons.cloud_done_outlined
-                                              : s.source == 'manual'
-                                              ? Icons.file_present_outlined
-                                              : Icons.science_outlined,
-                                          size: 16,
-                                        ),
-                                        label: Text(s.t(s.source)),
-                                        side: BorderSide.none,
-                                        backgroundColor:
-                                            scheme.secondaryContainer,
-                                      ),
-                                      Chip(
-                                        avatar: const Icon(
-                                          Icons.offline_pin_outlined,
-                                          size: 16,
-                                        ),
-                                        label: Text(s.t('offline')),
-                                        side: BorderSide.none,
-                                        backgroundColor:
-                                            scheme.surfaceContainerLow,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              TextButton(
-                                key: const ValueKey('connect-bilimclass'),
-                                onPressed: s.busy ? null : connect,
-                                child: const Text('BilimClass'),
-                              ),
-                              s.busy || working
-                                  ? ExpressiveLoader(
-                                      size: 48,
-                                      animated: s.animations,
-                                      label: s.t('refresh'),
-                                    )
-                                  : IconButton(
-                                      tooltip: s.t('refresh'),
-                                      onPressed: () =>
-                                          s.source == 'bilimclass' &&
-                                              !s.bilimclassConnected
-                                          ? connect()
-                                          : action(s.refresh),
-                                      icon: const Icon(Icons.sync),
-                                    ),
-                              const Padding(
-                                padding: EdgeInsets.only(left: 8),
-                                child: SchoolHubAvatar(),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (!rail)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(
-                            s.t(s.source),
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                        ),
-                      Expanded(
-                        child: s.diary == null && selected != 5 && selected != 4
-                            ? _welcome(context)
-                            : Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: width < 600 ? 16 : 32,
-                                ),
-                                child: PageEntrance(
-                                  key: ValueKey((
-                                    selected,
-                                    s.source,
-                                    s.sourcePath,
-                                  )),
-                                  child: pages[selected],
-                                ),
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

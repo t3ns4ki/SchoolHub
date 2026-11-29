@@ -38,11 +38,17 @@ void main() {
       expect(s.design, 'liquidGlass');
       expect(find.byType(BackdropFilter), findsWidgets);
       expect(find.byKey(const ValueKey('schoolhub-avatar')), findsWidgets);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('reduce-transparency')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('reduce-transparency')));
       await tester.pumpAndSettle();
       expect(s.reduceTransparency, isTrue);
       expect(find.byType(BackdropFilter), findsNothing);
-      await tester.tap(find.text('Material You'));
+      await tester.ensureVisible(find.text('Material 3 Expressive'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Material 3 Expressive'));
       await tester.pumpAndSettle();
       expect(s.design, 'materialYou');
       expect(s.saves, 3);

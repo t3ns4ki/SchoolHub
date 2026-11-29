@@ -62,11 +62,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      if (size.width == 1440) {
+      if (size.width == 1440 || size.width == 380) {
         await _screenshot(
           tester,
           boundary,
-          'dashboard-${design == 'liquidGlass' ? 'transparent' : design}',
+          'dashboard-${design == 'liquidGlass' ? 'transparent' : 'expressive'}-${size.width.toInt()}',
         );
       }
       for (final page in [
@@ -113,7 +113,7 @@ void main() {
   testWidgets('first run clearly offers demo and manual import', (
     tester,
   ) async {
-    final store = AppStore(const LocalDatabase('/unused'));
+    final store = AppStore(const LocalDatabase('/unused'))..animations = false;
     addTearDown(store.dispose);
     await tester.pumpWidget(SchoolHub(store: store));
     await tester.pumpAndSettle();
@@ -128,6 +128,13 @@ Future<void> _screenshot(
   GlobalKey key,
   String name,
 ) async {
+  await tester.runAsync(() async {
+    await precacheImage(
+      const ResizeImage(AssetImage('assets/branding/avatar.png'), width: 512),
+      tester.element(find.byType(Scaffold).first),
+    );
+  });
+  await tester.pump();
   await tester.runAsync(() async {
     final boundary =
         key.currentContext!.findRenderObject()! as RenderRepaintBoundary;

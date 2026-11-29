@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
+import 'expressive.dart';
 
 /// The official Material shape catalog and border morphing implementation.
 /// The ticker exists only while real work is pending, and stops for reduced motion.
@@ -121,6 +122,9 @@ class _PageEntranceState extends State<PageEntrance>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    controller.duration = Duration(
+      milliseconds: ExpressiveTheme.of(context) ? 700 : 520,
+    );
     if (MediaQuery.disableAnimationsOf(context)) {
       controller.value = 1;
       started = true;
@@ -194,14 +198,32 @@ class _MotionItemState extends State<MotionItem> {
         ),
       ),
     );
+    final geometry = ExpressiveTheme.of(context)
+        ? scope!.controller.drive(
+            CurveTween(
+              curve: Interval(
+                math.min(order * .065, .32),
+                1,
+                curve: ExpressiveSpringCurve(),
+              ),
+            ),
+          )
+        : progress;
     return FadeTransition(
       opacity: progress,
       child: SlideTransition(
         position: Tween(
           begin: const Offset(0, .055),
           end: Offset.zero,
-        ).animate(progress),
-        child: widget.child,
+        ).animate(geometry),
+        child: ScaleTransition(
+          scale: Tween(
+            begin: ExpressiveTheme.of(context) ? .965 : 1.0,
+            end: 1.0,
+          ).animate(geometry),
+          alignment: Alignment.topCenter,
+          child: widget.child,
+        ),
       ),
     );
   }
@@ -212,10 +234,16 @@ class StartupScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      fontFamily: 'Roboto',
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff486b45)),
+    theme: expressiveTheme(
+      ThemeData(
+        extensions: const [ExpressiveTheme()],
+        useMaterial3: true,
+        fontFamily: 'Roboto',
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xff486b45),
+          dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+        ),
+      ),
     ),
     home: const Scaffold(
       body: Center(

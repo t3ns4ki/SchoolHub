@@ -17,6 +17,7 @@ import 'core/models.dart';
 import 'ui/shell.dart';
 import 'ui/motion.dart';
 import 'ui/glass.dart';
+import 'ui/expressive.dart';
 
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -214,6 +215,9 @@ class SchoolHub extends StatelessWidget {
         var scheme = ColorScheme.fromSeed(
           seedColor: accent,
           brightness: brightness,
+          dynamicSchemeVariant: store.design == 'liquidGlass'
+              ? DynamicSchemeVariant.tonalSpot
+              : DynamicSchemeVariant.expressive,
         );
         if (store.theme == 'amoled') {
           scheme = scheme.copyWith(
@@ -224,8 +228,9 @@ class SchoolHub extends StatelessWidget {
             surfaceContainerHigh: const Color(0xff191c17),
           );
         }
-        return ThemeData(
+        final base = ThemeData(
           extensions: [
+            ExpressiveTheme(enabled: store.design != 'liquidGlass'),
             GlassTheme(
               enabled: store.design == 'liquidGlass',
               reduceTransparency: store.reduceTransparency,
@@ -271,6 +276,7 @@ class SchoolHub extends StatelessWidget {
             waitDuration: Duration(milliseconds: 400),
           ),
         );
+        return store.design == 'liquidGlass' ? base : expressiveTheme(base);
       }
 
       final mode = store.theme == 'light'

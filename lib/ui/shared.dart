@@ -5,6 +5,7 @@ import '../core/models.dart';
 import '../core/store.dart';
 import 'motion.dart';
 import 'glass.dart';
+import 'expressive.dart';
 
 Future<void> userAction(
   BuildContext context,
@@ -60,8 +61,15 @@ class PageHeading extends StatelessWidget {
               Text(
                 title,
                 style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: -0.8,
+                  fontWeight: ExpressiveTheme.of(context)
+                      ? FontWeight.w800
+                      : FontWeight.w500,
+                  fontSize:
+                      ExpressiveTheme.of(context) &&
+                          MediaQuery.sizeOf(context).width < 600
+                      ? 32
+                      : null,
+                  letterSpacing: ExpressiveTheme.of(context) ? -1.2 : -.8,
                 ),
               ),
               if (subtitle.isNotEmpty) ...[
@@ -118,7 +126,14 @@ class SectionCard extends StatelessWidget {
       content: true,
       tint: color,
       child: Card(
-        color: GlassTheme.of(context).enabled ? Colors.transparent : color,
+        color: GlassTheme.of(context).enabled
+            ? Colors.transparent
+            : ExpressiveTheme.of(context)
+            ? Color.alphaBlend(
+                color ?? Colors.transparent,
+                Theme.of(context).colorScheme.surfaceContainerLow,
+              )
+            : color,
         margin: EdgeInsets.zero,
         child: Padding(
           padding: EdgeInsets.all(
@@ -135,7 +150,11 @@ class SectionCard extends StatelessWidget {
                       child: Text(
                         title,
                         style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w600),
+                            ?.copyWith(
+                              fontWeight: ExpressiveTheme.of(context)
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                            ),
                       ),
                     ),
                     ?trailing,
@@ -163,7 +182,10 @@ class EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 38, color: Theme.of(context).colorScheme.outline),
+          if (ExpressiveTheme.of(context))
+            ExpressiveMedallion(icon: icon, size: 64)
+          else
+            Icon(icon, size: 38, color: Theme.of(context).colorScheme.outline),
           const SizedBox(height: 12),
           Text(text, textAlign: TextAlign.center),
         ],
@@ -179,10 +201,15 @@ class SubjectDot extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: 40,
     height: 40,
-    decoration: BoxDecoration(
-      color: Color(subject.color).withValues(alpha: .14),
-      borderRadius: BorderRadius.circular(14),
-    ),
+    decoration: ExpressiveTheme.of(context)
+        ? ShapeDecoration(
+            color: Color(subject.color).withValues(alpha: .14),
+            shape: MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
+          )
+        : BoxDecoration(
+            color: Color(subject.color).withValues(alpha: .14),
+            borderRadius: BorderRadius.circular(14),
+          ),
     child: Icon(
       Icons.auto_stories_outlined,
       size: 21,
@@ -203,12 +230,16 @@ class MarkChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(
+          ExpressiveTheme.of(context) ? 24 : 12,
+        ),
       ),
       child: Text(
         '${points(mark.score)}/${points(mark.max)}',
         style: TextStyle(
-          fontWeight: FontWeight.w600,
+          fontWeight: ExpressiveTheme.of(context)
+              ? FontWeight.w800
+              : FontWeight.w600,
           color: Theme.of(context).colorScheme.onSecondaryContainer,
         ),
       ),

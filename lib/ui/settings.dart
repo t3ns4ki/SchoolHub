@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/store.dart';
 import '../data/desktop.dart';
 import 'shared.dart';
+import 'expressive.dart';
 import 'glass.dart';
 
 typedef RunAction =
@@ -103,25 +104,53 @@ class SettingsPage extends StatelessWidget {
                 style: Theme.of(context).textTheme.labelLarge,
               ),
               const SizedBox(height: 12),
-              SegmentedButton<String>(
+              LayoutBuilder(
                 key: const ValueKey('design-selector'),
-                segments: const [
-                  ButtonSegment(
-                    value: 'materialYou',
-                    label: Text('Material You'),
-                    icon: Icon(Icons.palette_outlined),
-                  ),
-                  ButtonSegment(
-                    value: 'liquidGlass',
-                    label: Text('Transparent'),
-                    icon: Icon(Icons.blur_on),
-                  ),
-                ],
-                selected: {s.design},
-                onSelectionChanged: (v) => action(() async {
-                  s.design = v.first;
-                  await s.persistSettings();
-                }),
+                builder: (context, constraints) {
+                  final choices = [
+                    for (final (value, title, icon, hint) in [
+                      (
+                        'materialYou',
+                        'Material 3 Expressive',
+                        Icons.interests_rounded,
+                        'expressiveHint',
+                      ),
+                      (
+                        'liquidGlass',
+                        'Transparent',
+                        Icons.blur_on,
+                        'glassHint',
+                      ),
+                    ])
+                      DesignChoice(
+                        title: title,
+                        description: s.t(hint),
+                        icon: icon,
+                        selected: s.design == value,
+                        onSelected: () => action(() async {
+                          s.design = value;
+                          await s.persistSettings();
+                        }),
+                      ),
+                  ];
+                  return constraints.maxWidth < 620
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            choices[0],
+                            const SizedBox(height: 12),
+                            choices[1],
+                          ],
+                        )
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: choices[0]),
+                            const SizedBox(width: 12),
+                            Expanded(child: choices[1]),
+                          ],
+                        );
+                },
               ),
               if (s.design == 'liquidGlass') ...[
                 const SizedBox(height: 12),
