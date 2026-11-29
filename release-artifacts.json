@@ -1,0 +1,27 @@
+{
+  "version": "0.2.1+9",
+  "sourceCommit": "16c563dc4cc57b06b1cab10b51d3ab19de5aa134",
+  "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46240485070",
+  "files": [
+    {
+      "file": "SchoolHub-x86_64.flatpak",
+      "bytes": 10371768,
+      "sha256": "8d0439e2ccccdbc312c2744825069117a30be95c973410a8eac85a9ba38d962b"
+    },
+    {
+      "file": "SchoolHub-Setup-0.2.1-windows-x64.exe",
+      "bytes": 12222408,
+      "sha256": "0be5622d8d39eba5c3b215cb9f8a096ad5d5a80c447af7d07975408ce100e5d2"
+    },
+    {
+      "file": "SchoolHub-0.2.1-windows-x64.zip",
+      "bytes": 16367308,
+      "sha256": "8e77f283dcfd73d789cc77e8a45b10519288d3c1ba8a68ac77174b9be21853be"
+    },
+    {
+      "file": "SchoolHub-0.2.1-android.apk",
+      "bytes": 59140465,
+      "sha256": "99535ea82bd09bb0cbb9f443fa9db6e5feba82f3b465453e85da5d2ae9c21deb"
+    }
+  ]
+}
