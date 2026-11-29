@@ -12,5 +12,5 @@ echo '497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  android/
 flutter pub get --enforce-lockfile
 flutter build apk --release --target-platform android-arm,android-arm64,android-x64
 mkdir -p dist
-cp build/app/outputs/flutter-apk/app-release.apk dist/SchoolHub-0.2.3-android.apk
-(cd dist && sha256sum SchoolHub-0.2.3-android.apk > SchoolHub-0.2.3-android.apk.sha256)
+cp build/app/outputs/flutter-apk/app-release.apk dist/SchoolHub-0.2.4-android.apk
+(cd dist && sha256sum SchoolHub-0.2.4-android.apk > SchoolHub-0.2.4-android.apk.sha256)

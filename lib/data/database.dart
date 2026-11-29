@@ -59,10 +59,11 @@ class LocalDatabase {
   /// Personal data belongs to an authenticated identity, not to a school year.
   /// Demo/manual work uses the separate local workspace.
   static String personalOwner(Object? source, Object? sourcePath) {
-    if (source != 'bilimclass') return 'local';
+    if (source != 'bilimclass' && source != 'kundelik') return 'local';
     if (sourcePath is! String || sourcePath.isEmpty) {
       throw StateError('Invalid cached account identity');
     }
+    if (source == 'kundelik') return 'kundelik:$sourcePath';
     final parts = sourcePath.split(':');
     return 'bilimclass:${parts.length == 3 ? parts.take(2).join(':') : sourcePath}';
   }

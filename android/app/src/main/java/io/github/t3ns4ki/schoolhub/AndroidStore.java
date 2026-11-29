@@ -112,9 +112,11 @@ final class AndroidStore {
         }
     }
     private static String currentOwner(SQLiteDatabase db) throws Exception {
-        if (!"bilimclass".equals(stored(db, "source"))) return "local";
+        Object source = stored(db, "source");
+        if (!"bilimclass".equals(source) && !"kundelik".equals(source)) return "local";
         Object identity = stored(db, "sourcePath");
         if (!(identity instanceof String) || ((String) identity).isEmpty()) throw new IllegalStateException("Invalid cached account identity");
+        if ("kundelik".equals(source)) return "kundelik:" + identity;
         String[] parts = ((String) identity).split(":", -1);
         return "bilimclass:" + (parts.length == 3 ? parts[0] + ":" + parts[1] : identity);
     }

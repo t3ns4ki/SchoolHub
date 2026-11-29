@@ -14,6 +14,40 @@ class Dashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = store, d = s.diary!;
+    if (s.source == 'kundelik') {
+      return ListView(
+        children: [
+          const SizedBox(height: 20),
+          PageHeading(d.name, subtitle: 'Күнделік'),
+          SectionCard(
+            s.t(s.kundelikConnected ? 'kundelikConnected' : 'kundelikCached'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.t('kundelikScopeHint')),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () => navigate(4),
+                      icon: const Icon(Icons.task_alt),
+                      label: Text(s.t('tasks')),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => navigate(5),
+                      icon: const Icon(Icons.settings_outlined),
+                      label: Text(s.t('settings')),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     final now = DateTime.now();
     final today = d.lessons.where((l) => sameDay(l.start, now)).toList();
     final recent = d.marks.reversed.take(4).toList();

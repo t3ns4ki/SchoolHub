@@ -33,6 +33,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('nav-settings')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Transparent'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Transparent'));
       await tester.pumpAndSettle();
       expect(s.design, 'liquidGlass');

@@ -84,6 +84,11 @@ class _AppShellState extends State<AppShell> {
     await showBilimclassLogin(context, s);
   }
 
+  Future<void> connectKundelik() async {
+    if (working || s.busy) return;
+    await showKundelikLogin(context, s);
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -103,6 +108,7 @@ class _AppShellState extends State<AppShell> {
         store: s,
         action: action,
         onConnect: connect,
+        onConnectKundelik: connectKundelik,
         onImport: import,
       ),
     ];
@@ -222,7 +228,7 @@ class _AppShellState extends State<AppShell> {
                                   if (!rail) ...[
                                     Icon(Symbols.school, color: scheme.primary),
                                     const SizedBox(width: 8),
-                                    if (!phone || width >= 400)
+                                    if (width >= 480)
                                       const Text(
                                         'SchoolHub',
                                         style: TextStyle(
@@ -238,7 +244,7 @@ class _AppShellState extends State<AppShell> {
                                         children: [
                                           Chip(
                                             avatar: Icon(
-                                              s.source == 'bilimclass'
+                                              s.onlineSource
                                                   ? Icons.cloud_done_outlined
                                                   : s.source == 'manual'
                                                   ? Icons.file_present_outlined
@@ -263,6 +269,14 @@ class _AppShellState extends State<AppShell> {
                                         ],
                                       ),
                                     ),
+                                  IconButton(
+                                    key: const ValueKey('connect-kundelik'),
+                                    tooltip: s.t('kundelikConnect'),
+                                    onPressed: s.busy ? null : connectKundelik,
+                                    icon: const Icon(
+                                      Icons.account_circle_outlined,
+                                    ),
+                                  ),
                                   TextButton(
                                     key: const ValueKey('connect-bilimclass'),
                                     onPressed: s.busy ? null : connect,
@@ -277,9 +291,11 @@ class _AppShellState extends State<AppShell> {
                                       : IconButton(
                                           tooltip: s.t('refresh'),
                                           onPressed: () =>
-                                              s.source == 'bilimclass' &&
-                                                  !s.bilimclassConnected
-                                              ? connect()
+                                              s.onlineSource &&
+                                                  !s.accountConnected
+                                              ? (s.source == 'kundelik'
+                                                    ? connectKundelik()
+                                                    : connect())
                                               : action(s.refresh),
                                           icon: const Icon(Icons.sync),
                                         ),
@@ -298,6 +314,18 @@ class _AppShellState extends State<AppShell> {
                             child: Text(
                               s.t(s.source),
                               style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                        if (s.source == 'kundelik')
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              s.t('kundelikScopeHint'),
+                              key: const ValueKey('kundelik-profile-scope'),
+                              style: Theme.of(context).textTheme.labelMedium,
                             ),
                           ),
                         Expanded(
@@ -353,6 +381,12 @@ class _AppShellState extends State<AppShell> {
               runSpacing: 12,
               alignment: WrapAlignment.center,
               children: [
+                FilledButton.icon(
+                  key: const ValueKey('welcome-kundelik'),
+                  onPressed: connectKundelik,
+                  icon: const Icon(Icons.account_circle_outlined),
+                  label: Text(s.t('kundelikConnect')),
+                ),
                 FilledButton.icon(
                   key: const ValueKey('welcome-bilimclass'),
                   onPressed: connect,

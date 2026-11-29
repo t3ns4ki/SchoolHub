@@ -54,6 +54,13 @@ public final class PlatformChecks extends Instrumentation {
             check(new JSONObject(store.run(path,"load","{\"owner\":\"bilimclass:school:b\"}")).getJSONObject("personal").getJSONObject(literal).getString("note").equals("Synthetic B"), "Profile B isolation");
             check(new JSONObject(store.run(path,"load","{}")).getJSONObject("personal").length() == 0, "Logout local workspace isolation");
             store.run(path, "clear", "{}");
+            store.run(path, "personal", new JSONObject().put("owner", "kundelik:1001").put("id", literal).put("note", "Synthetic K").toString());
+            store.run(path, "personal", new JSONObject().put("owner", "bilimclass:1001").put("id", literal).put("note", "Synthetic other provider").toString());
+            store.run(path, "put", "{\"source\":\"kundelik\",\"sourcePath\":\"1001\"}");
+            check(new JSONObject(store.run(path,"load","{}")).getJSONObject("personal").getJSONObject(literal).getString("note").equals("Synthetic K"), "Kundelik native owner and provider isolation");
+            store.run(path, "put", "{\"sourcePath\":\"1002\"}");
+            check(new JSONObject(store.run(path,"load","{}")).getJSONObject("personal").length() == 0, "Kundelik account isolation");
+            store.run(path, "clear", "{}");
             // Exercise an actual schema-1 database, not merely the new schema.
             store.run(path, "compact", "{}");
             check(file.delete(), "Legacy fixture replaces only the closed test database");

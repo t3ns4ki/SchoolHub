@@ -5,7 +5,7 @@ import 'package:schoolhub/core/models.dart';
 import 'package:schoolhub/core/store.dart';
 import 'package:schoolhub/data/database.dart';
 import 'package:schoolhub/data/desktop.dart';
-import 'package:schoolhub/data/source.dart';
+import 'package:schoolhub/data/kundelik.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -165,10 +165,16 @@ void main() {
     expect(j['personal']['personal-1']['note'], 'note');
     store.dispose();
   });
-  test('unverified official API fails closed', () async {
+  test('Kundelik refuses refresh before authentication', () async {
     await expectLater(
-      KundelikSource().refresh(),
-      throwsA(isA<ApiAccessUnavailable>()),
+      KundelikClient().refresh(),
+      throwsA(
+        isA<KundelikFailure>().having(
+          (e) => e.key,
+          'key',
+          'kundelikSessionExpired',
+        ),
+      ),
     );
   });
 }

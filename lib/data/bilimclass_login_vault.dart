@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'safe_input.dart';
 
 import 'bilimclass.dart';
+import 'kundelik.dart';
 import 'desktop.dart';
 
 class SavedBilimclassLogin {
@@ -12,7 +13,8 @@ class SavedBilimclassLogin {
 /// Uses the OS vault only. Credentials never enter the diary database/export.
 class BilimclassLoginVault {
   final TokenVault _backend;
-  BilimclassLoginVault({TokenVault? backend})
+  final String provider;
+  BilimclassLoginVault({TokenVault? backend, this.provider = 'bilimclass'})
     : _backend = backend ?? TokenVault();
 
   Future<T> _secure<T>(Future<T> Function() action) async {
@@ -20,6 +22,9 @@ class BilimclassLoginVault {
       return await action();
     } catch (_) {
       // Native exceptions or malformed values must never expose a secret.
+      if (provider == 'kundelik') {
+        throw const KundelikFailure('kundelikSecureStorage');
+      }
       throw const BilimclassFailure('bilimSecureStorage');
     }
   }
@@ -32,7 +37,7 @@ class BilimclassLoginVault {
     try {
       final value = decodeBoundedJson(raw, maximum: 16384, depthLimit: 8);
       if (value is! Map ||
-          value['type'] != 'schoolhub.bilimclass.login' ||
+          value['type'] != 'schoolhub.$provider.login' ||
           value['version'] != 1 ||
           value['login'] is! String ||
           value['password'] is! String ||
@@ -48,7 +53,7 @@ class BilimclassLoginVault {
         value['accountKey'] as String,
       );
     } on FormatException {
-      // Ignore a legacy token: it is not a saved BilimClass login.
+      // Ignore a legacy token: it is not a saved login for this provider.
       return null;
     }
   }
@@ -64,7 +69,7 @@ class BilimclassLoginVault {
       () => _backend.read().timeout(const Duration(seconds: 15)),
     );
     final encoded = jsonEncode({
-      'type': 'schoolhub.bilimclass.login',
+      'type': 'schoolhub.$provider.login',
       'version': 1,
       'login': login.login.trim(),
       'password': login.password,
@@ -82,4 +87,9 @@ class BilimclassLoginVault {
       rethrow;
     }
   }
+}
+
+/// Shares the system vault, with a separate type tag to prevent cross-provider autofill.
+class KundelikLoginVault extends BilimclassLoginVault {
+  KundelikLoginVault({super.backend}) : super(provider: 'kundelik');
 }

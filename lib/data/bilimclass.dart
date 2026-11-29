@@ -5,12 +5,12 @@ import 'dart:math';
 import '../core/models.dart';
 import '../core/failures.dart';
 import 'safe_input.dart';
+import 'source.dart';
 
 /// Independent Dart adapter for ValentinStars/bilimclass-api, commit e66617d.
 /// Credentials go only to the two BilimClass hosts; redirects are never followed.
-class BilimclassFailure extends AppFailure {
-  final Duration? retryAfter;
-  const BilimclassFailure(super.key, {this.retryAfter});
+class BilimclassFailure extends SchoolLoginFailure {
+  const BilimclassFailure(super.key, {super.retryAfter});
   @override
   String toString() => key;
 }
@@ -22,7 +22,7 @@ typedef BilimclassTransport =
       Map<String, dynamic>? body,
     );
 
-class BilimclassClient {
+class BilimclassClient implements DiaryAccountClient {
   final HttpClient _http = HttpClient()
     ..connectionTimeout = const Duration(seconds: 15);
   final BilimclassTransport? transport;
@@ -36,7 +36,9 @@ class BilimclassClient {
   BilimclassClient({this.transport, DateTime Function()? clock})
     : clock = clock ?? DateTime.now;
 
+  @override
   bool get authenticated => !_closed && _identity != null;
+  @override
   String get accountKey {
     final u = _identity!;
     return '${u['school']}:${u['user']}:${u['year']}';
@@ -281,6 +283,7 @@ class BilimclassClient {
     }
   }
 
+  @override
   Future<void> login(String username, String password) async {
     if (username.trim().isEmpty || password.isEmpty) {
       throw const BilimclassFailure('bilimBadLogin');
@@ -328,6 +331,7 @@ class BilimclassClient {
     };
   }
 
+  @override
   Future<Diary> refresh() async {
     if (!authenticated) throw const BilimclassFailure('bilimSessionExpired');
     final u = _identity!;
@@ -553,6 +557,7 @@ class BilimclassClient {
       .replaceAll('&amp;', '&')
       .trim();
 
+  @override
   void close() {
     _closed = true;
     _access = _chat = null;

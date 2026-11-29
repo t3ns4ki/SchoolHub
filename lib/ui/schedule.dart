@@ -18,6 +18,15 @@ class _SchedulePageState extends State<SchedulePage> {
   @override
   Widget build(BuildContext context) {
     final s = widget.store, d = s.diary!;
+    if (s.source == 'kundelik') {
+      return ListView(
+        children: [
+          const SizedBox(height: 20),
+          PageHeading(s.t('schedule')),
+          EmptyState(s.t('kundelikScopeHint')),
+        ],
+      );
+    }
     final monday = selected.subtract(Duration(days: selected.weekday - 1));
     final days = week
         ? List.generate(7, (i) => monday.add(Duration(days: i)))

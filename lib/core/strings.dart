@@ -49,6 +49,112 @@ const _text = <String, List<String>>{
     'Құрылғының қорғалған қоймасы қолжетімсіз.',
     'The device secure storage is unavailable.',
   ],
+  'kundelikConnect': [
+    'Войти в Күнделік',
+    'Күнделік жүйесіне кіру',
+    'Sign in to Күнделік',
+  ],
+  'kundelikLogin': ['Логин Күнделік', 'Күнделік логині', 'Күнделік username'],
+  'kundelikPassword': ['Пароль', 'Құпиясөз', 'Password'],
+  'kundelikShowPassword': [
+    'Показать пароль',
+    'Құпиясөзді көрсету',
+    'Show password',
+  ],
+  'kundelikHidePassword': [
+    'Скрыть пароль',
+    'Құпиясөзді жасыру',
+    'Hide password',
+  ],
+  'kundelikForgetSaved': [
+    'Забыть сохранённый вход',
+    'Сақталған кіру деректерін өшіру',
+    'Forget saved sign-in',
+  ],
+  'kundelikSecureStorage': [
+    'Не удалось открыть защищённое хранилище устройства. Разблокируй системную связку ключей и повтори. Пароль не будет сохранён открытым текстом.',
+    'Құрылғының қорғалған қоймасын ашу мүмкін болмады. Жүйелік кілттер қоймасын құлыптан шығарып, қайталаңыз. Құпиясөз ашық мәтінде сақталмайды.',
+    'Could not access this device’s secure storage. Unlock the system keyring and try again. The password will not be saved as plain text.',
+  ],
+  'kundelikAccountChanged': [
+    'Аккаунт или учебный год изменился. Войди вручную, чтобы подтвердить обновление дневника.',
+    'Аккаунт немесе оқу жылы өзгерді. Күнделікті жаңартуды растау үшін қолмен кіріңіз.',
+    'The account or school year has changed. Sign in manually to confirm the diary update.',
+  ],
+  'kundelikConnected': ['Вход выполнен', 'Кіру орындалды', 'Signed in'],
+  'kundelikCached': [
+    'Дневник доступен офлайн. Нажми «Обновить» для повторного подключения.',
+    'Күнделік офлайн қолжетімді. Қайта қосылу үшін «Жаңарту» түймесін басыңыз.',
+    'Offline diary. Press Refresh to reconnect.',
+  ],
+  'kundelikDisconnect': [
+    'Выйти и удалить школьный кеш',
+    'Шығу және мектеп кэшін өшіру',
+    'Sign out and remove school cache',
+  ],
+  'kundelikDisconnectHint': [
+    'Сохранённый логин и пароль будут удалены с устройства. Личные задания и настройки сохранятся.',
+    'Сақталған логин мен құпиясөз құрылғыдан өшіріледі. Жеке тапсырмалар мен баптаулар сақталады.',
+    'The saved login and password will be removed from this device. Personal tasks and settings will be kept.',
+  ],
+  'kundelikBadLogin': [
+    'Не удалось войти. Проверь логин и пароль.',
+    'Кіру мүмкін болмады. Логин мен құпиясөзді тексеріңіз.',
+    'Could not sign in. Check your username and password.',
+  ],
+  'kundelikSessionExpired': [
+    'Войди в Күнделік снова. Сохранённые данные остались на месте.',
+    'Күнделік жүйесіне қайта кіріңіз. Сақталған деректер орнында.',
+    'Sign in to Күнделік again. Your cached data is still available.',
+  ],
+  'kundelikNetwork': [
+    'Не удалось связаться с Күнделік. Проверь интернет и повтори позже.',
+    'Күнделік жүйесіне қосылу мүмкін болмады. Интернетті тексеріп, кейінірек қайталаңыз.',
+    'Could not reach Күнделік. Check your connection and try again later.',
+  ],
+  'kundelikResponse': [
+    'Формат ответа Күнделік не поддерживается. Прежний дневник не заменён.',
+    'Күнделік жауабының пішімі қолдау таппайды. Бұрынғы күнделік ауыстырылмады.',
+    'Unsupported Күнделік response. The previous diary was not replaced.',
+  ],
+  'kundelikForbidden': [
+    'Күнделік отказал в доступе. Проверь доступ своего аккаунта на сайте.',
+    'Күнделік қолжетімділіктен бас тартты. Аккаунт қолжетімділігін сайтта тексеріңіз.',
+    'Күнделік denied access. Check your account access on its website.',
+  ],
+  'kundelikRateLimited': [
+    'Слишком частые запросы. Подожди немного перед обновлением.',
+    'Сұраулар тым жиі. Жаңарту алдында біраз күтіңіз.',
+    'Too many requests. Wait before refreshing again.',
+  ],
+  'kundelikService': [
+    'Сервис Күнделік временно недоступен. Попробуй позже.',
+    'Күнделік қызметі уақытша қолжетімсіз. Кейінірек қайталаңыз.',
+    'Күнделік is temporarily unavailable. Try again later.',
+  ],
+  'kundelikCancelled': ['Вход отменён', 'Кіру тоқтатылды', 'Sign-in cancelled'],
+  'kundelikBusy': [
+    'Дождись завершения текущего обновления.',
+    'Ағымдағы жаңартудың аяқталуын күтіңіз.',
+    'Wait for the current update to finish.',
+  ],
+  'kundelikSignIn': ['Войти', 'Кіру', 'Sign in'],
+  'kundelik': ["Күнделік", "Күнделік", "Kundelik"],
+  'kundelikLoginHint': [
+    "Вход напрямую в Күнделік по протоколу KunAPIPy. Логин и пароль сохраняются только в защищённом хранилище этого устройства. Сейчас загружается только имя профиля; оценки, расписание и задания ещё не синхронизируются.",
+    "KunAPIPy хаттамасы арқылы Күнделікке тікелей кіру. Логин мен құпиясөз тек құрылғының қорғалған қоймасында сақталады. Әзірше тек профиль аты жүктеледі; бағалар, кесте және тапсырмалар синхрондалмайды.",
+    "Sign in directly to Kundelik using the KunAPIPy protocol. Credentials are saved only in this device’s secure storage. Currently loads the profile name only; grades, timetable and homework are not synchronized yet.",
+  ],
+  'kundelikScopeHint': [
+    "Күнделік: подключён только профиль. Оценки, расписание и домашние задания ещё не загружаются.",
+    "Күнделік: тек профиль қосылған. Бағалар, кесте және үй тапсырмалары әзірше жүктелмейді.",
+    "Kundelik: profile only. Grades, timetable and homework are not loaded yet.",
+  ],
+  'kundelikSyncHint': [
+    "Обновляет имя профиля Күнделік. После перезапуска повторно входит через сохранённые данные. Оценки и расписание пока не синхронизируются.",
+    "Күнделік профиль атын жаңартады. Қайта іске қосқаннан кейін сақталған деректер арқылы кіреді. Бағалар мен кесте әзірше синхрондалмайды.",
+    "Refreshes your Kundelik profile name and reconnects using saved credentials after a restart. Grades and timetable are not synchronized yet.",
+  ],
   'bilimclass': ['BilimClass', 'BilimClass', 'BilimClass'],
   'bilimScheduleHint': [
     'Пока загружается только текущая учебная неделя BilimClass.',
@@ -468,9 +574,9 @@ const _text = <String, List<String>>{
   'off': ['Вручную', 'Қолмен', 'Manual'],
   'minutes': ['минут', 'минут', 'minutes'],
   'syncHint': [
-    'Повторно читает выбранный JSON. Подключение к Күнделік недоступно без подтверждённого партнёрского доступа.',
-    'Таңдалған JSON қайта оқылады. Расталған серіктестік қолжетімділіксіз Күнделік қосылымы жоқ.',
-    'Re-reads the selected JSON. Kundelik connection requires verified partner access.',
+    'Повторно читает выбранный JSON.',
+    'Таңдалған JSON қайта оқылады.',
+    'Re-reads the selected JSON.',
   ],
   'lastImport': ['Последний импорт', 'Соңғы импорт', 'Last import'],
   'never': ['Ещё не было', 'Әлі болған жоқ', 'Not yet'],
@@ -512,9 +618,9 @@ const _text = <String, List<String>>{
     'Independent unofficial client. Not affiliated with Kundelik or BilimClass. No analytics or transmission of school data to third parties.',
   ],
   'apiBlocked': [
-    'Күнделік: подключение пока недоступно',
-    'Күнделік: қосылым әзірше қолжетімсіз',
-    'Kundelik: connection not available yet',
+    'Күнделік: экспериментальный вход и профиль, без загрузки оценок и расписания',
+    'Күнделік: тәжірибелік кіру мен профиль, бағалар мен кесте жүктелмейді',
+    'Kundelik: experimental sign-in and profile, without grades or timetable',
   ],
   'imported': ['Данные импортированы', 'Деректер импортталды', 'Data imported'],
   'exported': ['Экспорт сохранён', 'Экспорт сақталды', 'Export saved'],
@@ -529,9 +635,9 @@ const _text = <String, List<String>>{
     'Demo is stored locally. This is not a Kundelik sync.',
   ],
   'chooseSource': [
-    'Войди в BilimClass или выбери файл для ручного импорта',
+    'Войди в Күнделік или BilimClass либо выбери файл импорта',
     'BilimClass жүйесіне кіріңіз немесе импорт файлын таңдаңыз',
-    'Sign in to BilimClass or choose a file for manual import',
+    'Sign in to Kundelik or BilimClass, or choose an import file',
   ],
   'missingFile': [
     'Файл недоступен. Выбери его снова через импорт.',
@@ -566,9 +672,9 @@ const _text = <String, List<String>>{
     'Make room for your school day',
   ],
   'welcomeHint': [
-    'Войди в BilimClass по логину и паролю или посмотри демонстрацию.',
-    'BilimClass жүйесіне логин мен құпиясөз арқылы кіріңіз немесе демонстрацияны көріңіз.',
-    'Sign in to BilimClass with your username and password, or explore the demo.',
+    'Войди в Күнделік или BilimClass по логину и паролю или посмотри демонстрацию.',
+    'Күнделік немесе BilimClass жүйесіне логин мен құпиясөз арқылы кіріңіз немесе демонстрацияны көріңіз.',
+    'Sign in to Kundelik or BilimClass, or explore the demo.',
   ],
 };
 

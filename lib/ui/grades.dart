@@ -19,6 +19,15 @@ class _GradesPageState extends State<GradesPage> {
   @override
   Widget build(BuildContext context) {
     final s = widget.store, d = s.diary!;
+    if (s.source == 'kundelik') {
+      return ListView(
+        children: [
+          const SizedBox(height: 20),
+          PageHeading(s.t('grades')),
+          EmptyState(s.t('kundelikScopeHint')),
+        ],
+      );
+    }
     final visible = d.subjects
         .where((sub) => subject == null || sub.id == subject)
         .toList();

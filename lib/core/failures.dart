@@ -6,6 +6,11 @@ class AppFailure implements Exception {
   String toString() => key;
 }
 
+class SchoolLoginFailure extends AppFailure {
+  final Duration? retryAfter;
+  const SchoolLoginFailure(super.key, {this.retryAfter});
+}
+
 /// Preserve FormatException compatibility without exposing the offending input.
 class InputFailure extends FormatException implements AppFailure {
   @override

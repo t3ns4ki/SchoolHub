@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import '../data/database.dart';
 import '../data/desktop.dart';
 import '../data/bilimclass.dart';
+import '../data/kundelik.dart';
+import '../data/source.dart';
 import '../data/bilimclass_login_vault.dart';
 import 'calculator.dart';
 import 'models.dart';
@@ -47,56 +49,89 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   Completer<void>? _settingsIdle;
   DateTime _lastRefreshAttempt = DateTime.fromMillisecondsSinceEpoch(0);
   final BilimclassClient Function() _bilimclassFactory;
-  BilimclassClient? _bilimclass, _connecting;
+  DiaryAccountClient? _accountClient, _connecting;
+  final KundelikClient Function() _kundelikFactory;
+  final KundelikLoginVault _kundelikVault;
   final BilimclassLoginVault _loginVault;
   bool _committingLogin = false;
-  int _bilimclassAttempt = 0;
+  int _accountAttempt = 0;
   bool get canCancelBilimclassLogin => !_committingLogin;
   bool _disposed = false;
   String? syncError;
-  DateTime? _providerRetryAfter;
-  void _checkProviderCooldown() {
-    if (_providerRetryAfter != null &&
-        DateTime.now().isBefore(_providerRetryAfter!)) {
-      throw const BilimclassFailure('bilimRateLimited');
+  final _providerRetryAfter = <String, DateTime>{};
+  bool get onlineSource => source == 'bilimclass' || source == 'kundelik';
+  bool get accountConnected => _accountClient?.authenticated ?? false;
+  bool get kundelikConnected => source == 'kundelik' && accountConnected;
+  bool get canCancelKundelikLogin => !_committingLogin;
+  BilimclassLoginVault _vaultFor(String provider) =>
+      provider == 'kundelik' ? _kundelikVault : _loginVault;
+  SchoolLoginFailure _providerFailure(String provider, String suffix) =>
+      provider == 'kundelik'
+      ? KundelikFailure('kundelik$suffix')
+      : BilimclassFailure('bilim$suffix');
+  void _checkProviderCooldown(String provider) {
+    final until = _providerRetryAfter[provider];
+    if (until != null && DateTime.now().isBefore(until)) {
+      throw _providerFailure(provider, 'RateLimited');
     }
   }
 
-  void _recordProviderFailure(Object error) {
-    if (error is! BilimclassFailure) return;
+  void _recordProviderFailure(Object error, String provider) {
+    if (error is! SchoolLoginFailure) return;
+    final suffix = error.key.replaceFirst(
+      provider == 'kundelik' ? 'kundelik' : 'bilim',
+      '',
+    );
     final delay =
         error.retryAfter ??
-        switch (error.key) {
-          'bilimBadLogin' => const Duration(seconds: 5),
-          'bilimNetwork' ||
-          'bilimService' ||
-          'bilimForbidden' => const Duration(seconds: 30),
-          'bilimResponse' || 'bilimUpgrade' => const Duration(minutes: 1),
+        switch (suffix) {
+          'BadLogin' => const Duration(seconds: 5),
+          'Network' || 'Service' || 'Forbidden' => const Duration(seconds: 30),
+          'Response' || 'Upgrade' => const Duration(minutes: 1),
           _ => null,
         };
     if (delay == null) return;
     final next = DateTime.now().add(delay);
-    if (_providerRetryAfter == null || next.isAfter(_providerRetryAfter!)) {
-      _providerRetryAfter = next;
+    if (_providerRetryAfter[provider] == null ||
+        next.isAfter(_providerRetryAfter[provider]!)) {
+      _providerRetryAfter[provider] = next;
     }
   }
 
-  bool get bilimclassConnected => _bilimclass?.authenticated ?? false;
+  bool get bilimclassConnected => source == 'bilimclass' && accountConnected;
   AppStore(
     this.db, {
     BilimclassClient Function()? bilimclassFactory,
     BilimclassLoginVault? loginVault,
+    KundelikClient Function()? kundelikFactory,
+    KundelikLoginVault? kundelikVault,
   }) : _bilimclassFactory = bilimclassFactory ?? BilimclassClient.new,
-       _loginVault = loginVault ?? BilimclassLoginVault();
+       _loginVault = loginVault ?? BilimclassLoginVault(),
+       _kundelikFactory = kundelikFactory ?? KundelikClient.new,
+       _kundelikVault = kundelikVault ?? KundelikLoginVault();
 
   Future<SavedBilimclassLogin?> savedBilimclassLogin() => _loginVault.read();
+
+  Future<SavedBilimclassLogin?> savedKundelikLogin() => _kundelikVault.read();
+
+  Future<void> forgetSavedKundelikLogin() async {
+    if (busy) throw const KundelikFailure('kundelikBusy');
+    busy = true;
+    notifyListeners();
+    try {
+      if (await _kundelikVault.read() != null) await _kundelikVault.clear();
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
 
   Future<void> forgetSavedBilimclassLogin() async {
     if (busy) throw const BilimclassFailure('bilimBusy');
     busy = true;
     notifyListeners();
     try {
-      await _loginVault.clear();
+      if (await _loginVault.read() != null) await _loginVault.clear();
     } finally {
       busy = false;
       if (!_disposed) notifyListeners();
@@ -417,7 +452,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       'sourcePath': '',
       'importedAt': null,
     });
-    _closeBilimclass();
+    _closeAccount();
     diary = parsed;
     source = 'demo';
     sourcePath = '';
@@ -479,7 +514,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       localPersonal.removeWhere((key, value) => value['task'] == null);
     }
     personal = localPersonal;
-    _closeBilimclass();
+    _closeAccount();
     diary = parsed;
     source = 'manual';
     sourcePath = path;
@@ -493,40 +528,40 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     if (busy) {
       return;
     }
-    if (source != 'manual' && source != 'bilimclass') {
+    if (source != 'manual' && !onlineSource) {
       throw AppFailure(source == 'demo' ? 'demoRefresh' : 'chooseSource');
     }
-    if (source == 'bilimclass') _checkProviderCooldown();
-    if (source == 'bilimclass' &&
+    if (onlineSource) _checkProviderCooldown(source);
+    if (onlineSource &&
         DateTime.now().difference(_lastRefreshAttempt).inSeconds < 10) {
-      throw const BilimclassFailure('bilimRateLimited');
+      throw _providerFailure(source, 'RateLimited');
     }
     busy = true;
     _lastRefreshAttempt = DateTime.now();
     notifyListeners();
     try {
-      if (source == 'bilimclass') {
-        final attempt = ++_bilimclassAttempt;
-        final (client, parsed) = await _refreshBilimclass(attempt).timeout(
+      if (onlineSource) {
+        final attempt = ++_accountAttempt;
+        final (client, parsed) = await _refreshAccount(attempt).timeout(
           const Duration(seconds: 90),
           onTimeout: () {
             cancelBilimclassLogin();
-            _closeBilimclass();
-            throw const BilimclassFailure('bilimNetwork');
+            _closeAccount();
+            throw _providerFailure(source, 'Network');
           },
         );
         if (_disposed || (_connecting != null && _connecting != client)) {
           client.close();
-          throw const BilimclassFailure('bilimCancelled');
+          throw _providerFailure(source, 'Cancelled');
         }
         final now = DateTime.now();
         await db.put({
           'diary': parsed.toJson(),
           'importedAt': now.toIso8601String(),
         });
-        _checkBilimclassAttempt(attempt);
-        if (_bilimclass != client) _bilimclass?.close();
-        _bilimclass = client;
+        _checkAccountAttempt(attempt);
+        if (_accountClient != client) _accountClient?.close();
+        _accountClient = client;
         _connecting = null;
         diary = parsed;
         importedAt = now;
@@ -537,9 +572,9 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         throw const AppFailure('missingFile');
       }
       await _importFile(sourcePath);
-    } on BilimclassFailure catch (error) {
-      _recordProviderFailure(error);
-      if (error.key == 'bilimSessionExpired') _closeBilimclass();
+    } on SchoolLoginFailure catch (error) {
+      _recordProviderFailure(error, source);
+      if (error.key.endsWith('SessionExpired')) _closeAccount();
       syncError = error.key;
       rethrow;
     } finally {
@@ -550,43 +585,45 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  void _checkBilimclassAttempt(int attempt) {
-    if (_disposed || attempt != _bilimclassAttempt) {
-      throw const BilimclassFailure('bilimCancelled');
+  void _checkAccountAttempt(int attempt) {
+    if (_disposed || attempt != _accountAttempt) {
+      throw _providerFailure(source, 'Cancelled');
     }
   }
 
-  Future<(BilimclassClient, Diary)> _refreshBilimclass(int attempt) async {
-    final current = _bilimclass;
+  Future<(DiaryAccountClient, Diary)> _refreshAccount(int attempt) async {
+    final current = _accountClient;
     if (current != null && current.authenticated) {
       try {
         final parsed = await current.refresh();
-        _checkBilimclassAttempt(attempt);
+        _checkAccountAttempt(attempt);
         return (current, parsed);
-      } on BilimclassFailure catch (error) {
-        _checkBilimclassAttempt(attempt);
-        if (error.key != 'bilimSessionExpired') rethrow;
-        _closeBilimclass();
+      } on SchoolLoginFailure catch (error) {
+        _checkAccountAttempt(attempt);
+        if (!error.key.endsWith('SessionExpired')) rethrow;
+        _closeAccount();
       }
     }
-    _checkBilimclassAttempt(attempt);
-    final saved = await _loginVault.read();
-    _checkBilimclassAttempt(attempt);
+    _checkAccountAttempt(attempt);
+    final saved = await _vaultFor(source).read();
+    _checkAccountAttempt(attempt);
     if (saved == null || saved.accountKey != sourcePath) {
-      throw const BilimclassFailure('bilimSessionExpired');
+      throw _providerFailure(source, 'SessionExpired');
     }
-    final candidate = _bilimclassFactory();
+    final candidate = source == 'kundelik'
+        ? _kundelikFactory()
+        : _bilimclassFactory();
     _connecting = candidate;
     try {
       await candidate.login(saved.login, saved.password);
-      _checkBilimclassAttempt(attempt);
+      _checkAccountAttempt(attempt);
       if (candidate.accountKey != sourcePath) {
-        throw const BilimclassFailure('bilimAccountChanged');
+        throw _providerFailure(source, 'AccountChanged');
       }
       final parsed = await candidate.refresh();
-      _checkBilimclassAttempt(attempt);
+      _checkAccountAttempt(attempt);
       if (_disposed || _connecting != candidate) {
-        throw const BilimclassFailure('bilimCancelled');
+        throw _providerFailure(source, 'Cancelled');
       }
       return (candidate, parsed);
     } catch (_) {
@@ -596,19 +633,31 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Only the OS vault stores the password; API tokens remain session-only.
-  Future<void> connectBilimclass(String login, String password) async {
-    _checkProviderCooldown();
+  Future<void> connectBilimclass(String login, String password) =>
+      _connectAccount('bilimclass', login, password);
+
+  Future<void> connectKundelik(String login, String password) =>
+      _connectAccount('kundelik', login, password);
+
+  Future<void> _connectAccount(
+    String provider,
+    String login,
+    String password,
+  ) async {
+    _checkProviderCooldown(provider);
     if (busy) throw const BilimclassFailure('bilimBusy');
     busy = true;
-    ++_bilimclassAttempt;
-    final candidate = _bilimclassFactory();
+    ++_accountAttempt;
+    final candidate = provider == 'kundelik'
+        ? _kundelikFactory()
+        : _bilimclassFactory();
     _connecting = candidate;
     notifyListeners();
     try {
       // Fail before contacting the provider when secure storage is unavailable.
-      await _loginVault.read();
+      await _vaultFor(provider).read();
       if (_disposed || _connecting != candidate) {
-        throw const BilimclassFailure('bilimCancelled');
+        throw _providerFailure(provider, 'Cancelled');
       }
       final parsed =
           await (() async {
@@ -618,38 +667,38 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
             const Duration(seconds: 90),
             onTimeout: () {
               candidate.close();
-              throw const BilimclassFailure('bilimNetwork');
+              throw _providerFailure(provider, 'Network');
             },
           );
       if (_connecting != candidate) {
-        throw const BilimclassFailure('bilimCancelled');
+        throw _providerFailure(provider, 'Cancelled');
       }
       final key = candidate.accountKey;
       final now = DateTime.now();
       final values = <String, dynamic>{
         'diary': parsed.toJson(),
-        'source': 'bilimclass',
+        'source': provider,
         'sourcePath': key,
         'importedAt': now.toIso8601String(),
       };
       final nextPersonal = Map<String, dynamic>.from(
         (await db.load(
-              owner: LocalDatabase.personalOwner('bilimclass', key),
+              owner: LocalDatabase.personalOwner(provider, key),
             ))['personal']
             as Map,
       );
       if (_disposed || _connecting != candidate) {
-        throw const BilimclassFailure('bilimCancelled');
+        throw _providerFailure(provider, 'Cancelled');
       }
       _committingLogin = true;
       notifyListeners();
-      await _loginVault.saveWithCommit(
+      await _vaultFor(provider).saveWithCommit(
         SavedBilimclassLogin(login, password, key),
         () async {
           if (_disposed || _connecting != candidate) {
-            throw const BilimclassFailure('bilimCancelled');
+            throw _providerFailure(provider, 'Cancelled');
           }
-          if (source == 'bilimclass' && sourcePath == key) {
+          if (source == provider && sourcePath == key) {
             await db.put(values);
           } else {
             await _clearNotifications();
@@ -657,23 +706,23 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
           }
         },
       );
-      if (source != 'bilimclass' || sourcePath != key) {
+      if (source != provider || sourcePath != key) {
         nextPersonal.removeWhere((key, value) => value['task'] == null);
       }
       personal = nextPersonal;
-      _bilimclass?.close();
-      _bilimclass = candidate;
+      _accountClient?.close();
+      _accountClient = candidate;
       _connecting = null;
       diary = parsed;
-      source = 'bilimclass';
+      source = provider;
       sourcePath = key;
       importedAt = now;
       syncError = null;
       _lastRefreshAttempt = now;
       await _finishCacheCleanup();
     } catch (error) {
-      _recordProviderFailure(error);
-      if (_bilimclass != candidate) candidate.close();
+      _recordProviderFailure(error, provider);
+      if (_accountClient != candidate) candidate.close();
       rethrow;
     } finally {
       _committingLogin = false;
@@ -683,20 +732,24 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  void cancelKundelikLogin() => cancelBilimclassLogin();
+
   void cancelBilimclassLogin() {
     if (_committingLogin && !_disposed) return;
-    ++_bilimclassAttempt;
+    ++_accountAttempt;
     _connecting?.close();
     _connecting = null;
   }
 
-  void _closeBilimclass() {
-    _bilimclass?.close();
-    _bilimclass = null;
+  void _closeAccount() {
+    _accountClient?.close();
+    _accountClient = null;
     syncError = null;
   }
 
-  Future<void> disconnectBilimclass() async {
+  Future<void> disconnectBilimclass() => disconnectAccount();
+
+  Future<void> disconnectAccount() async {
     if (busy) throw const BilimclassFailure('bilimBusy');
     busy = true;
     notifyListeners();
@@ -704,10 +757,10 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       final localPersonal = Map<String, dynamic>.from(
         (await db.load(owner: 'local'))['personal'] as Map,
       )..removeWhere((_, v) => v['task'] == null);
-      await _loginVault.clear();
+      await _vaultFor(source).clear();
       await _clearNotifications();
       await db.clear(cacheOnly: true);
-      _closeBilimclass();
+      _closeAccount();
       diary = null;
       source = 'empty';
       sourcePath = '';
@@ -807,7 +860,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       await _clearNotifications();
       await db.clear(cacheOnly: cacheOnly);
       cancelBilimclassLogin();
-      _closeBilimclass();
+      _closeAccount();
       diary = null;
       source = 'empty';
       sourcePath = '';
@@ -856,7 +909,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     if (syncMinutes > 0 &&
         (source == 'manual' ||
-            (source == 'bilimclass' &&
+            (onlineSource &&
                 !const {
                   'bilimBadLogin',
                   'bilimForbidden',
@@ -866,6 +919,12 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
                   'bilimUpgrade',
                   'bilimResponse',
                   'bilimDuplicateSoch',
+                  'kundelikBadLogin',
+                  'kundelikForbidden',
+                  'kundelikAccountChanged',
+                  'kundelikSecureStorage',
+                  'kundelikSessionExpired',
+                  'kundelikResponse',
                 }.contains(syncError))) &&
         now.difference(_lastRefreshAttempt).inMinutes >= syncMinutes) {
       try {
@@ -916,7 +975,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     cancelBilimclassLogin();
-    _closeBilimclass();
+    _closeAccount();
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     Desktop.channel.setMethodCallHandler(null);

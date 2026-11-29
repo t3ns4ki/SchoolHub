@@ -3,28 +3,42 @@ import 'package:material_ui/material_ui.dart';
 import '../core/store.dart';
 
 Future<void> showBilimclassLogin(BuildContext context, AppStore store) =>
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => ListenableBuilder(
-        listenable: store,
-        builder: (_, _) => _BilimclassLogin(store: store),
-      ),
-    );
+    _showSchoolLogin(context, store, 'bilimclass');
 
-class _BilimclassLogin extends StatefulWidget {
+Future<void> showKundelikLogin(BuildContext context, AppStore store) =>
+    _showSchoolLogin(context, store, 'kundelik');
+
+Future<void> _showSchoolLogin(
+  BuildContext context,
+  AppStore store,
+  String provider,
+) => showDialog<void>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => ListenableBuilder(
+    listenable: store,
+    builder: (_, _) => _SchoolLogin(store: store, provider: provider),
+  ),
+);
+
+class _SchoolLogin extends StatefulWidget {
   final AppStore store;
-  const _BilimclassLogin({required this.store});
+  final String provider;
+  const _SchoolLogin({required this.store, required this.provider});
   @override
-  State<_BilimclassLogin> createState() => _BilimclassLoginState();
+  State<_SchoolLogin> createState() => _SchoolLoginState();
 }
 
-class _BilimclassLoginState extends State<_BilimclassLogin> {
+class _SchoolLoginState extends State<_SchoolLogin> {
   final login = TextEditingController(), password = TextEditingController();
   final form = GlobalKey<FormState>();
   bool working = false, visible = false, loadingSaved = true, hasSaved = false;
   String? error;
   AppStore get s => widget.store;
+  bool get kundelik => widget.provider == 'kundelik';
+  String get prefix => kundelik ? 'kundelik' : 'bilim';
+  String t(String key) =>
+      s.t(kundelik ? key.replaceFirst('bilim', 'kundelik') : key);
   @override
   void initState() {
     super.initState();
@@ -33,7 +47,9 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
 
   Future<void> loadSaved() async {
     try {
-      final saved = await s.savedBilimclassLogin();
+      final saved = await (kundelik
+          ? s.savedKundelikLogin()
+          : s.savedBilimclassLogin());
       if (mounted && saved != null) {
         login.text = saved.login;
         password.text = saved.password;
@@ -52,7 +68,9 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
       error = null;
     });
     try {
-      await s.forgetSavedBilimclassLogin();
+      await (kundelik
+          ? s.forgetSavedKundelikLogin()
+          : s.forgetSavedBilimclassLogin());
       if (mounted) {
         login.clear();
         password.clear();
@@ -72,7 +90,9 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
       error = null;
     });
     try {
-      await s.connectBilimclass(login.text, password.text);
+      await (kundelik
+          ? s.connectKundelik(login.text, password.text)
+          : s.connectBilimclass(login.text, password.text));
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) setState(() => error = s.errorText(e));
@@ -95,7 +115,7 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
   Widget build(BuildContext context) => PopScope(
     canPop: !working,
     child: AlertDialog(
-      title: Text(s.t('bilimConnect')),
+      title: Text(t('bilimConnect')),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -105,24 +125,23 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(s.t('bilimLoginHint')),
+                Text(t('bilimLoginHint')),
                 const SizedBox(height: 20),
                 TextFormField(
-                  key: const ValueKey('bilim-login'),
+                  key: ValueKey('$prefix-login'),
                   controller: login,
                   enabled: !working && !loadingSaved,
                   autofocus: true,
                   autocorrect: false,
                   enableSuggestions: false,
                   textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(labelText: s.t('bilimLogin')),
-                  validator: (v) => v == null || v.trim().isEmpty
-                      ? s.t('bilimBadLogin')
-                      : null,
+                  decoration: InputDecoration(labelText: t('bilimLogin')),
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? t('bilimBadLogin') : null,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
-                  key: const ValueKey('bilim-password'),
+                  key: ValueKey('$prefix-password'),
                   controller: password,
                   enabled: !working && !loadingSaved,
                   obscureText: !visible,
@@ -131,9 +150,9 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => submit(),
                   decoration: InputDecoration(
-                    labelText: s.t('bilimPassword'),
+                    labelText: t('bilimPassword'),
                     suffixIcon: IconButton(
-                      tooltip: s.t(
+                      tooltip: t(
                         visible ? 'bilimHidePassword' : 'bilimShowPassword',
                       ),
                       onPressed: working
@@ -147,21 +166,21 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
                     ),
                   ),
                   validator: (v) =>
-                      v == null || v.isEmpty ? s.t('bilimBadLogin') : null,
+                      v == null || v.isEmpty ? t('bilimBadLogin') : null,
                 ),
                 if (hasSaved) ...[
                   const SizedBox(height: 12),
                   TextButton(
-                    key: const ValueKey('bilim-forget-saved'),
+                    key: ValueKey('$prefix-forget-saved'),
                     onPressed: working || loadingSaved ? null : forgetSaved,
-                    child: Text(s.t('bilimForgetSaved')),
+                    child: Text(t('bilimForgetSaved')),
                   ),
                 ],
                 if (error != null) ...[
                   const SizedBox(height: 16),
                   Text(
                     error!,
-                    key: const ValueKey('bilim-error'),
+                    key: ValueKey('$prefix-error'),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -181,15 +200,17 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
           onPressed: !s.canCancelBilimclassLogin
               ? null
               : () {
-                  s.cancelBilimclassLogin();
+                  kundelik
+                      ? s.cancelKundelikLogin()
+                      : s.cancelBilimclassLogin();
                   Navigator.of(context).pop();
                 },
-          child: Text(s.t('cancel')),
+          child: Text(t('cancel')),
         ),
         FilledButton(
-          key: const ValueKey('bilim-submit'),
+          key: ValueKey('$prefix-submit'),
           onPressed: working || loadingSaved ? null : submit,
-          child: Text(s.t('bilimSignIn')),
+          child: Text(t('bilimSignIn')),
         ),
       ],
     ),

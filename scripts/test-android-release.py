@@ -30,7 +30,8 @@ def window():
     return list(ET.fromstring(result.stdout).iter('node'))
 
 
-def wait_for(texts):
+def wait_for(texts, scroll=False):
+    swipes = 0
     deadline = time.monotonic() + 100
     while time.monotonic() < deadline:
         for node in window():
@@ -39,6 +40,13 @@ def wait_for(texts):
                 raise AssertionError('Release startup database error')
             if any(value in text for value in texts):
                 return node
+        if scroll and swipes < 3:
+            sizes = re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size').stdout)
+            assert sizes, 'Emulator viewport unavailable'
+            width, height = map(int, sizes[-1])
+            adb('shell', 'input', 'swipe', str(width//2), str(height*8//10),
+                str(width//2), str(height*3//10), '400')
+            swipes += 1
         time.sleep(2)
     raise AssertionError('Release screen did not show expected content: ' + repr(texts))
 
@@ -48,7 +56,7 @@ try:
     adb('shell', 'pm', 'clear', app)
     adb('shell', 'am', 'start', '-W', '-n', app + '/' + app + '.MainActivity')
     wait_for(['BilimClass'])
-    button = wait_for(['Открыть деморежим', 'Деморежимді ашу', 'Load demo'])
+    button = wait_for(['Открыть деморежим', 'Деморежимді ашу', 'Load demo'], scroll=True)
     coordinates = list(map(int, re.findall(r'\d+', button.get('bounds', ''))))
     assert len(coordinates) == 4, button
     x1, y1, x2, y2 = coordinates

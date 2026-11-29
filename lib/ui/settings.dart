@@ -12,12 +12,13 @@ typedef RunAction =
 class SettingsPage extends StatelessWidget {
   final AppStore store;
   final RunAction action;
-  final VoidCallback? onConnect, onImport;
+  final VoidCallback? onConnect, onImport, onConnectKundelik;
   const SettingsPage({
     super.key,
     required this.store,
     required this.action,
     this.onConnect,
+    this.onConnectKundelik,
     this.onImport,
   });
   @override
@@ -27,6 +28,73 @@ class SettingsPage extends StatelessWidget {
       children: [
         const SizedBox(height: 20),
         PageHeading(s.t('settings')),
+        SectionCard(
+          'Күнделік',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.source == 'kundelik'
+                    ? s.kundelikConnected
+                          ? s.t('kundelikConnected')
+                          : s.t('kundelikCached')
+                    : s.t('kundelikLoginHint'),
+              ),
+              if (s.source == 'kundelik' && s.diary != null) ...[
+                const SizedBox(height: 8),
+                Text('${s.diary!.name} · ${s.diary!.group}'),
+              ],
+              if (s.syncError != null && s.source == 'kundelik') ...[
+                const SizedBox(height: 8),
+                Text(
+                  s.t(s.syncError!),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: s.busy ? null : onConnectKundelik,
+                    icon: const Icon(Icons.login),
+                    label: Text(s.t('kundelikConnect')),
+                  ),
+                  if (s.source == 'kundelik')
+                    TextButton(
+                      onPressed: s.busy
+                          ? null
+                          : () async {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (c) => AlertDialog(
+                                  title: Text(s.t('kundelikDisconnect')),
+                                  content: Text(s.t('kundelikDisconnectHint')),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(c, false),
+                                      child: Text(s.t('cancel')),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(c, true),
+                                      child: Text(s.t('kundelikDisconnect')),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirmed == true) {
+                                await action(s.disconnectAccount);
+                              }
+                            },
+                      child: Text(s.t('kundelikDisconnect')),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
         SectionCard(
           'BilimClass',
           child: Column(
@@ -43,7 +111,7 @@ class SettingsPage extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text('${s.diary!.name} · ${s.diary!.group}'),
               ],
-              if (s.syncError != null) ...[
+              if (s.syncError != null && s.source == 'bilimclass') ...[
                 const SizedBox(height: 8),
                 Text(
                   s.t(s.syncError!),
@@ -421,7 +489,13 @@ class SettingsPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                s.t(s.source == 'bilimclass' ? 'bilimSyncHint' : 'syncHint'),
+                s.t(
+                  s.source == 'kundelik'
+                      ? 'kundelikSyncHint'
+                      : s.source == 'bilimclass'
+                      ? 'bilimSyncHint'
+                      : 'syncHint',
+                ),
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<int>(
@@ -446,7 +520,7 @@ class SettingsPage extends StatelessWidget {
                 '${s.t('lastImport')}: ${s.importedAt == null ? s.t('never') : '${dateLabel(s.importedAt!, s)} ${timeLabel(s.importedAt!)}'}',
               ),
               const SizedBox(height: 8),
-              if (s.source != 'bilimclass')
+              if (!s.onlineSource)
                 Text(
                   s.t('apiBlocked'),
                   style: Theme.of(context).textTheme.labelLarge,
