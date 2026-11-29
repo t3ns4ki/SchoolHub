@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Smoke test a release APK only on the disposable CI emulator."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -9,14 +10,15 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 serial, apk = sys.argv[1:]
+assert os.environ.get('CI') == 'true' and serial.startswith('emulator-'), 'CI emulator required'
 app = 'io.github.t3ns4ki.schoolhub'
 out = Path('dist/device')
 out.mkdir(parents=True, exist_ok=True)
 
 
-def adb(*args, check=True):
+def adb(*args, check=True, timeout=40):
     return subprocess.run(['adb', '-s', serial, *args], check=check,
-                          capture_output=True, text=True, timeout=40)
+                          capture_output=True, text=True, timeout=timeout)
 
 
 def window():
@@ -42,12 +44,12 @@ def wait_for(texts):
 
 
 try:
-    adb('install', '-r', apk)
+    adb('install', '--no-streaming', '-r', apk, timeout=180)
     adb('shell', 'pm', 'clear', app)
     adb('shell', 'am', 'start', '-W', '-n', app + '/' + app + '.MainActivity')
     wait_for(['BilimClass'])
     button = wait_for(['Открыть деморежим', 'Деморежимді ашу', 'Load demo'])
-    coordinates = list(map(int, re.findall(r'\d+', button['bounds'])))
+    coordinates = list(map(int, re.findall(r'\d+', button.get('bounds', ''))))
     assert len(coordinates) == 4, button
     x1, y1, x2, y2 = coordinates
     adb('shell', 'input', 'tap', str((x1+x2)//2), str((y1+y2)//2))

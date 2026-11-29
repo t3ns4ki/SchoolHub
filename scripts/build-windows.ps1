@@ -66,8 +66,24 @@ try {
     Compress-Archive -Path "$bundle/*" -DestinationPath "dist/SchoolHub-$version-windows-x64.zip" -Force
     $nsisRoot = Join-Path $testRoot 'nsis'
     $nsisZip = Join-Path $testRoot 'nsis.zip'
-    Invoke-WebRequest 'https://prdownloads.sourceforge.net/nsis/nsis-3.12.zip?download' -OutFile $nsisZip
-    if ((Get-FileHash $nsisZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f') { throw 'NSIS checksum mismatch' }
+    $nsisDownloaded = $false
+    foreach ($downloadUrl in @(
+        'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip',
+        'https://netix.dl.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip',
+        'https://phoenixnap.dl.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip'
+    )) {
+        try {
+            Invoke-WebRequest $downloadUrl -OutFile $nsisZip -TimeoutSec 90
+            if ((Get-FileHash $nsisZip -Algorithm SHA256).Hash.ToLowerInvariant() -eq '56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f') {
+                $nsisDownloaded = $true
+                break
+            }
+            Write-Host 'Rejected NSIS mirror response: checksum mismatch'
+        } catch {
+            Write-Host "NSIS mirror unavailable: $($_.Exception.Message)"
+        }
+    }
+    if (-not $nsisDownloaded) { throw 'No NSIS mirror returned the verified archive' }
     Expand-Archive $nsisZip $nsisRoot
     $compiler = Join-Path $nsisRoot 'nsis-3.12/makensis.exe'
     $setup = Join-Path $project "dist/SchoolHub-Setup-$version-windows-x64.exe"

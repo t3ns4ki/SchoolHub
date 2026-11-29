@@ -41,6 +41,13 @@ jobs:
           python3 -c "import json; p='dist/linux-first-start.json'; d=json.load(open(p)); assert d['passed'] and d['defaultDataDirectory']; d['databasePath']='XDG_DATA_HOME/io.github.t3ns4ki.SchoolHub/schoolhub.sqlite3'; open(p,'w').write(json.dumps(d,indent=2))"
       - name: Build Flatpak in its SDK runtime
         run: FLUTTER_ARCHIVE="$RUNNER_TEMP/flutter.tar.xz" ./scripts/build-flatpak.sh
+      - name: First start of the installed Flatpak sandbox
+        run: |
+          flatpak install --user -y --noninteractive dist/SchoolHub-x86_64.flatpak
+          report="$HOME/.var/app/io.github.t3ns4ki.SchoolHub/cache/flatpak-first-start.json"
+          mkdir -p "$(dirname "$report")"
+          dbus-run-session -- xvfb-run -a flatpak run --env=GDK_BACKEND=x11 --env=LIBGL_ALWAYS_SOFTWARE=1 io.github.t3ns4ki.SchoolHub --self-test --glass --self-test-use-default-data --self-test-report="$report"
+          python3 -c "import json; d=json.load(open('$report')); assert d['passed'] and d['defaultDataDirectory']; assert '/.var/app/io.github.t3ns4ki.SchoolHub/data/' in d['databasePath']; d['databasePath']='APP_PRIVATE_DATA/io.github.t3ns4ki.SchoolHub/schoolhub.sqlite3'; open('dist/linux-flatpak-first-start.json','w').write(json.dumps(d,indent=2))"
       - uses: actions/upload-artifact@v4
         with:
           name: SchoolHub-Linux
@@ -124,7 +131,7 @@ jobs:
           ram-size: 2048M
           emulator-boot-timeout: 300
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan -skin 480x960
-          script: ./scripts/test-android-device.sh
+          script: timeout 600 ./scripts/test-android-device.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

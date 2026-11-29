@@ -5,13 +5,17 @@ serial="${ANDROID_SERIAL:-emulator-${EMULATOR_PORT:-5554}}"
 app=io.github.t3ns4ki.schoolhub.debug
 report=cache/self-test/report.json
 mkdir -p dist/device
-adb -s "$serial" wait-for-device
+echo "Waiting for CI emulator: $serial"
+adb devices -l
+timeout 90 adb -s "$serial" wait-for-device
+echo "Checking debug/test APK certificate agreement"
 signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
 app_cert=$("$signer" verify --print-certs build/app/outputs/apk/debug/app-debug.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
 test_cert=$("$signer" verify --print-certs build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
 test -n "$app_cert" && test "$app_cert" = "$test_cert"
-timeout 120 adb -s "$serial" install -r build/app/outputs/apk/debug/app-debug.apk
-timeout 120 adb -s "$serial" install -r build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+timeout 120 adb -s "$serial" install --no-streaming -r build/app/outputs/apk/debug/app-debug.apk
+timeout 120 adb -s "$serial" install --no-streaming -r build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+echo "Running native SQLite and Keystore checks"
 timeout 120 adb -s "$serial" shell am instrument -w "$app.test/io.github.t3ns4ki.schoolhub.PlatformChecks" | tee dist/device/native.txt
 grep -q 'SchoolHub Android SQLite and Keystore checks passed' dist/device/native.txt
 # Disposable debug package in the CI emulator, never a release/user profile.
