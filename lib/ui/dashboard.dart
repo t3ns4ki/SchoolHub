@@ -248,7 +248,9 @@ class Dashboard extends StatelessWidget {
                       final id = store.widgets.removeAt(old);
                       store.widgets.insert(next, id);
                     });
-                    unawaited(store.persistSettings());
+                    unawaited(
+                      userAction(context, store, store.persistSettings),
+                    );
                   },
                   itemBuilder: (context, i) {
                     final id = store.widgets[i];
@@ -262,7 +264,9 @@ class Dashboard extends StatelessWidget {
                               ? store.hidden.remove(id)
                               : store.hidden.add(id);
                         });
-                        unawaited(store.persistSettings());
+                        unawaited(
+                          userAction(context, store, store.persistSettings),
+                        );
                       },
                     );
                   },

@@ -8,6 +8,7 @@ if [[ ! -r "$SCHOOLHUB_ANDROID_SIGNING_PROPERTIES" ]]; then
   echo 'Release signing properties cannot be read' >&2
   exit 1
 fi
+echo '497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
 flutter pub get --enforce-lockfile
 flutter build apk --release --target-platform android-arm,android-arm64,android-x64
 mkdir -p dist

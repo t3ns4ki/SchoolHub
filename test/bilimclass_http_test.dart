@@ -46,6 +46,12 @@ class Request extends Fake implements HttpClientRequest {
   final Response response;
   String? body;
   Request(this.response);
+  bool aborted = false;
+  @override
+  void abort([Object? exception, StackTrace? stackTrace]) {
+    aborted = true;
+  }
+
   @override
   void write(Object? object) => body = object.toString();
   @override

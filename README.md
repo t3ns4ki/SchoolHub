@@ -62,3 +62,7 @@ Linux: `./scripts/build-flatpak.sh` при установленных Flatpak и
 Релизная сборка на Android 15 после повторного запуска. На экране — вымышленные данные из деморежима.
 
 <img src="docs/screenshots/android-0.2.1.png" width="280" alt="SchoolHub на Android с демонстрационными данными" />
+
+## Безопасность
+
+Результаты, исправления и ограничения проверки: [SECURITY_AUDIT.md](SECURITY_AUDIT.md).

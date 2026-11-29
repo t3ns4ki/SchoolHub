@@ -22,7 +22,6 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -43,6 +42,7 @@ public class MainActivity extends FlutterActivity {
     private static final String REMINDERS = "schoolhub_reminders";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final DocumentJobs documentJobs = new DocumentJobs(action -> main.post(action), 60000);
     private MethodChannel channel;
     private MethodChannel.Result picker, permission;
     private boolean pickingSave, pickingImage;
@@ -73,6 +73,15 @@ public class MainActivity extends FlutterActivity {
             }
         });
     }
+    private void documentIo(MethodChannel.Result result, String code, DocumentJobs.Work work) {
+        documentJobs.submit(work, new DocumentJobs.Callback() {
+            @Override public void success(Object value) { if (!isDestroyed()) result.success(value); }
+            @Override public void failed(boolean busy) {
+                if (!isDestroyed()) result.error(busy ? "FILE_BUSY" : code,
+                    busy ? "A document provider is still busy. Retry or restart the application." : "The document operation failed or timed out. Select it again.", null);
+            }
+        });
+    }
     private static String text(MethodCall call, String key) {
         Object value = call.argument(key); return value instanceof String ? (String) value : "";
     }
@@ -86,6 +95,7 @@ public class MainActivity extends FlutterActivity {
                 }); break;
             case "cacheDirectory": result.success(getCacheDir().getAbsolutePath()); break;
             case "database":
+                if ("clear".equals(text(call,"operation")) || "clearCache".equals(text(call,"operation"))) documentJobs.cancelActive();
                 io(result, "DATABASE", "Could not read or update local data", () ->
                     new AndroidStore(getApplicationContext()).run(text(call, "path"), text(call, "operation"), text(call, "arguments")));
                 break;
@@ -98,11 +108,23 @@ public class MainActivity extends FlutterActivity {
                 result.success(info); break;
             case "choose": choose(call, result); break;
             case "refreshFile":
-                io(result, "FILE_ACCESS", "Could not reread the document. Select it again using Import.", () -> {
+                documentIo(result, "FILE_ACCESS", operation -> {
                     File file = importFile(text(call, "path"));
                     String uri = documents().getString("uri:" + file.getName(), null);
                     if (uri == null) throw new java.io.IOException();
-                    copy(Uri.parse(uri), file, 5 * 1024 * 1024); return null;
+                    copy(Uri.parse(uri), file, 5 * 1024 * 1024, operation); return null;
+                }); break;
+            case "discardDocuments":
+                documentJobs.cancelActive();
+                io(result, "FILE_ACCESS", "Could not clear imported documents", () -> { new AndroidStore(this).clearImportedCopies(); return null; }); break;
+            case "discardSelection":
+                io(result, "FILE_ACCESS", "Could not clear the selected copy", () -> {
+                    File file = new File(text(call, "path")).getCanonicalFile();
+                    File imports = new File(getFilesDir(), "imports").getCanonicalFile();
+                    File images = new File(getCacheDir(), "selected-images").getCanonicalFile();
+                    if (!file.getParentFile().equals(imports) && !file.getParentFile().equals(images)) throw new SecurityException();
+                    if (file.getParentFile().equals(imports) && file.getName().equals(documents().getString("active", ""))) return null;
+                    removeImport(file); return null;
                 }); break;
             case "activateDocument":
                 io(result, "FILE_ACCESS", "Could not retain the selected document", () -> {
@@ -110,12 +132,13 @@ public class MainActivity extends FlutterActivity {
                     documents().edit().putString("active", file.getName()).apply(); pruneImports(file); return null;
                 }); break;
             case "writeDocument":
-                io(result, "FILE_WRITE", "Could not save the selected document", () -> {
+                documentIo(result, "FILE_WRITE", operation -> {
                     Uri uri = contentUri(text(call, "uri"));
                     byte[] bytes = text(call, "text").getBytes(StandardCharsets.UTF_8);
                     if (bytes.length > 8 * 1024 * 1024) throw new java.io.IOException();
                     try (OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
-                        if (stream == null) throw new java.io.IOException(); stream.write(bytes); stream.flush();
+                        if (stream == null) throw new java.io.IOException();
+                        operation.attach(stream); operation.check(); stream.write(bytes); stream.flush(); operation.check();
                     }
                     return null;
                 }); break;
@@ -127,6 +150,7 @@ public class MainActivity extends FlutterActivity {
                 } catch (Exception ignored) { result.error("OPEN_URI", "No browser could open this HTTPS link", null); }
                 break;
             case "requestNotifications": requestNotifications(result); break;
+            case "clearNotifications": getSystemService(NotificationManager.class).cancelAll(); result.success(null); break;
             case "notify": notifyTask(call, result); break;
             case "secretRead":
                 io(result, "SECRET_ERROR", "Secure storage is unavailable", () -> new AndroidVault(this, "vault").read()); break;
@@ -180,24 +204,25 @@ public class MainActivity extends FlutterActivity {
         catch (Exception ignored) { result.error("FILE_ACCESS", "A content document is required", null); return; }
         if (pickingSave) { result.success(uri.toString()); return; }
         boolean image = pickingImage;
-        if (!image) {
-            try {
-                if ((data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
-                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                }
-            }
-            catch (SecurityException ignored) { /* The private copy still works; a provider may require reselection after reboot. */ }
-        }
-        io(result, "FILE_ACCESS", "Could not read the selected document, or it exceeds the size limit", () -> {
+        final int returnedFlags = data.getFlags();
+        documentIo(result, "FILE_ACCESS", operation -> {
             File folder = image ? new File(getCacheDir(), "selected-images") : new File(getFilesDir(), "imports");
             if (!folder.isDirectory() && !folder.mkdirs()) throw new java.io.IOException();
-            File target = new File(folder, image ? UUID.randomUUID().toString() + ".image" : digest(uri.toString()) + ".json");
-            copy(uri, target, (image ? 20 : 5) * 1024 * 1024);
-            if (!image) documents().edit().putString("uri:" + target.getName(), uri.toString()).apply();
-            else {
-                File[] files = folder.listFiles();
-                if (files != null) for (File old : files) if (!old.equals(target)) old.delete();
-            }
+            operation.check();
+            File target = new File(folder, UUID.randomUUID().toString() + (image ? ".image" : ".json"));
+            operation.onCancel(() -> { try { removeImport(target); } catch (Exception ignored) { } });
+            copy(uri, target, (image ? 20 : 5) * 1024 * 1024, operation);
+            operation.commit(() -> {
+                if (!image) {
+                    try {
+                        if ((returnedFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (SecurityException ignored) { /* Providers may only grant access for this session. */ }
+                    if (!documents().edit().putString("uri:" + target.getName(), uri.toString()).commit()) throw new java.io.IOException();
+                } else {
+                    File[] files = folder.listFiles();
+                    if (files != null) for (File old : files) if (!old.equals(target) && !old.delete()) throw new java.io.IOException();
+                }
+            });
             return target.getCanonicalPath();
         });
     }
@@ -212,38 +237,37 @@ public class MainActivity extends FlutterActivity {
         if (!file.getPath().startsWith(new File(getFilesDir(), "imports").getCanonicalPath() + File.separator)) throw new SecurityException();
         return file;
     }
-    private static String digest(String value) throws Exception {
-        byte[] hash = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-        StringBuilder text = new StringBuilder(); for (byte part : hash) text.append(String.format(java.util.Locale.ROOT, "%02x", part & 255));
-        return text.toString();
-    }
-    private void copy(Uri uri, File target, int maximum) throws Exception {
-        File temp = new File(target.getParentFile(), target.getName() + ".new");
+    private void copy(Uri uri, File target, int maximum, DocumentJobs.Token operation) throws Exception {
+        operation.check();
+        File temp = File.createTempFile("schoolhub-copy-", ".new", target.getParentFile());
+        operation.onCancel(() -> temp.delete());
         try {
             try (InputStream input = getContentResolver().openInputStream(uri); FileOutputStream output = new FileOutputStream(temp)) {
                 if (input == null) throw new java.io.IOException();
+                operation.attach(input); operation.attach(output); operation.check();
                 byte[] buffer = new byte[16384]; int count, total = 0;
                 while ((count = input.read(buffer)) != -1) {
-                    total += count; if (total > maximum) throw new java.io.IOException(); output.write(buffer, 0, count);
+                    operation.check(); total += count; if (total > maximum) throw new java.io.IOException(); output.write(buffer, 0, count);
                 }
                 output.getFD().sync();
             }
-            if (!temp.renameTo(target)) throw new java.io.IOException();
+            operation.commit(() -> { if (!temp.renameTo(target)) throw new java.io.IOException(); });
         } finally { if (temp.exists()) temp.delete(); }
     }
-    private void pruneImports(File active) {
-        File[] files = active.getParentFile().listFiles((dir, name) -> name.endsWith(".json"));
-        if (files == null) return;
-        Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        for (int i = 5; i < files.length; i++) {
-            File file = files[i]; if (file.equals(active)) continue;
-            String uri = documents().getString("uri:" + file.getName(), null);
-            if (uri != null) {
-                try { getContentResolver().releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-                catch (Exception ignored) { }
-            }
-            documents().edit().remove("uri:" + file.getName()).apply(); file.delete();
+    private void removeImport(File file) throws Exception {
+        if (file.exists() && !file.delete()) throw new java.io.IOException();
+        String key = "uri:" + file.getName();
+        String uri = documents().getString(key, null);
+        if (!documents().edit().remove(key).commit()) throw new java.io.IOException();
+        if (uri != null && !documents().getAll().containsValue(uri)) {
+            try { getContentResolver().releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+            catch (SecurityException ignored) { /* No persisted grant. */ }
         }
+    }
+    private void pruneImports(File active) throws Exception {
+        File[] files = active.getParentFile().listFiles();
+        if (files == null) throw new java.io.IOException();
+        for (File file : files) if (!file.equals(active)) removeImport(file);
     }
     private void requestNotifications(MethodChannel.Result result) {
         if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
@@ -268,13 +292,13 @@ public class MainActivity extends FlutterActivity {
         PendingIntent pending = PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, REMINDERS) : new Notification.Builder(this);
         builder.setSmallIcon(R.drawable.ic_notification).setContentTitle(text(call, "title")).setContentText(text(call, "body"))
-            .setStyle(new Notification.BigTextStyle().bigText(text(call, "body"))).setContentIntent(pending).setAutoCancel(true);
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setStyle(new Notification.BigTextStyle().bigText(text(call, "body"))).setContentIntent(pending).setAutoCancel(true);
         manager.notify(text(call, "id").hashCode(), builder.build()); result.success(null);
     }
     @Override protected void onDestroy() {
         if (picker != null) { picker.error("CANCELLED", "Activity closed", null); picker = null; }
         if (permission != null) { permission.error("CANCELLED", "Activity closed", null); permission = null; }
         if (channel != null) channel.setMethodCallHandler(null);
-        worker.shutdownNow(); super.onDestroy();
+        documentJobs.close(); worker.shutdownNow(); super.onDestroy();
     }
 }

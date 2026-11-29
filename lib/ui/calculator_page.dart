@@ -448,7 +448,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
     }
     if (policy != null) {
       s.policy = policy;
-      await s.persistSettings();
+      if (context.mounted) await userAction(context, s, s.persistSettings);
     }
   }
 }

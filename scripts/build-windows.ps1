@@ -93,7 +93,22 @@ try {
     }
     Compress-Archive -Path "$bundle/*" -DestinationPath "dist/SchoolHub-$version-windows-x64.zip" -Force
     $setup = Join-Path $project "dist/SchoolHub-Setup-$version-windows-x64.exe"
-    & $compiler "/DAPP_VERSION=$version" "/DPRODUCT_VERSION=$version.$buildNumber" "/DOUTPUT_FILE=$setup" "/DBUNDLE_DIR=$bundle" "/DICON_FILE=$project/windows/runner/resources/app_icon.ico" scripts/windows-installer.nsi
+    # Escape NSIS literals; do not treat a path as script source.
+    function ConvertTo-NsisLiteral([string]$value) {
+        return $value.Replace('$', '$$').Replace('"', '$\"').Replace("`r", '').Replace("`n", '')
+    }
+    $uninstallFiles = Join-Path $testRoot 'uninstall-files.nsh'
+    $lines = [Collections.Generic.List[string]]::new()
+    foreach ($file in Get-ChildItem $bundle -Recurse -File) {
+        $relative = ConvertTo-NsisLiteral ($file.FullName.Substring($bundle.Length + 1))
+        $lines.Add('Delete "$INSTDIR\' + $relative + '"')
+    }
+    foreach ($directory in Get-ChildItem $bundle -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending) {
+        $relative = ConvertTo-NsisLiteral ($directory.FullName.Substring($bundle.Length + 1))
+        $lines.Add('RMDir "$INSTDIR\' + $relative + '"')
+    }
+    $lines | Set-Content $uninstallFiles -Encoding utf8
+    & $compiler "/DUNINSTALL_FILES=$uninstallFiles" "/DAPP_VERSION=$version" "/DPRODUCT_VERSION=$version.$buildNumber" "/DOUTPUT_FILE=$setup" "/DBUNDLE_DIR=$bundle" "/DICON_FILE=$project/windows/runner/resources/app_icon.ico" scripts/windows-installer.nsi
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
     $installed = Join-Path $testRoot 'Installed App'
     $setupProcess = Start-Process $setup -ArgumentList @('/S', "/D=$installed") -Wait -PassThru
@@ -102,6 +117,15 @@ try {
     $process = Start-Process "$installed/SchoolHub.exe" -ArgumentList @('--self-test', "`"--self-test-report=$installReport`"") -WorkingDirectory $working -PassThru
     if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'Installed app timed out' }
     if (-not (Test-Path $installReport) -or -not ((Get-Content $installReport -Raw | ConvertFrom-Json).passed)) { throw 'Installed app self-test failed' }
+    # Uninstall must preserve unrelated files even in generic bundle folders.
+    New-Item "$installed/data" -ItemType Directory -Force | Out-Null
+    New-Item "$installed/licenses" -ItemType Directory -Force | Out-Null
+    'synthetic unrelated file' | Set-Content "$installed/data/unrelated.txt"
+    'synthetic unrelated license' | Set-Content "$installed/licenses/unrelated.txt"
+    $uninstall = Start-Process "$installed/Uninstall.exe" -ArgumentList @('/S', "_?=$installed") -Wait -PassThru
+    if ($uninstall.ExitCode -ne 0 -or (Test-Path "$installed/SchoolHub.exe")) { throw 'Uninstall failed' }
+    if (-not (Test-Path "$installed/data/unrelated.txt") -or -not (Test-Path "$installed/licenses/unrelated.txt")) { throw 'Uninstaller deleted unrelated files' }
+    @{ passed = $true; unrelatedFilesPreserved = $true } | ConvertTo-Json | Set-Content dist/windows-uninstall-security.json
     Get-ChildItem dist -File | Where-Object { $_.Extension -in '.exe','.zip' } | ForEach-Object {
         $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $($_.Name)" | Set-Content ($_.FullName + '.sha256') -Encoding ascii

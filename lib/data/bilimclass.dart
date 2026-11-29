@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import '../core/models.dart';
+import '../core/failures.dart';
+import 'safe_input.dart';
 
 /// Independent Dart adapter for ValentinStars/bilimclass-api, commit e66617d.
 /// Credentials go only to the two BilimClass hosts; redirects are never followed.
-class BilimclassFailure implements Exception {
-  final String key;
-  const BilimclassFailure(this.key);
+class BilimclassFailure extends AppFailure {
+  final Duration? retryAfter;
+  const BilimclassFailure(super.key, {this.retryAfter});
   @override
   String toString() => key;
 }
@@ -63,13 +65,48 @@ class BilimclassClient {
     return v;
   }
 
-  static String _text(dynamic v) => v == null ? '' : v.toString();
+  static String _text(dynamic v) {
+    if (v == null) return '';
+    if (v is! String && v is! num && v is! bool) {
+      throw const BilimclassFailure('bilimResponse');
+    }
+    final text = v.toString();
+    if (text.length > 10000) throw const BilimclassFailure('bilimResponse');
+    return text;
+  }
+
   static String _required(dynamic v) {
     final s = _text(v).trim();
     if (s.isEmpty || s.length > 10000) {
       throw const BilimclassFailure('bilimResponse');
     }
     return s;
+  }
+
+  static String _headerToken(dynamic value) {
+    if (value is! String ||
+        value.isEmpty ||
+        value.length > 16384 ||
+        value.codeUnits.any((c) => c < 33 || c > 126)) {
+      throw const BilimclassFailure('bilimResponse');
+    }
+    return value;
+  }
+
+  static Duration _retryDelay(
+    String? value,
+    DateTime now, {
+    int fallback = 60,
+  }) {
+    int? seconds = int.tryParse(value ?? '');
+    if (seconds == null && value != null) {
+      try {
+        seconds = HttpDate.parse(value).difference(now).inSeconds;
+      } on FormatException {
+        /* Invalid server metadata uses a finite fallback. */
+      }
+    }
+    return Duration(seconds: (seconds ?? fallback).clamp(10, 86400));
   }
 
   static int _integer(dynamic v) {
@@ -116,9 +153,18 @@ class BilimclassClient {
     _cookies.removeWhere(
       (_, value) => value.$2 != null && !clock().isBefore(value.$2!),
     );
-    final cookies = _cookies.values.where(
-      (v) => uri.path.startsWith(v.$1.path ?? '/'),
-    );
+    final cookies = _cookies.values.where((v) {
+      final path = v.$1.path ?? '/';
+      return uri.path == path ||
+          uri.path.startsWith(path.endsWith('/') ? path : '$path/');
+    });
+    if (_cookies.values.fold<int>(
+          0,
+          (n, c) => n + c.$1.name.length + c.$1.value.length,
+        ) >
+        16384) {
+      _cookies.clear();
+    }
     final headers = <String, String>{
       'Accept': 'application/json',
       'Content-Type': 'application/json',
@@ -134,11 +180,31 @@ class BilimclassClient {
       if (!journal && cookies.isNotEmpty)
         'Cookie': cookies.map((v) => '${v.$1.name}=${v.$1.value}').join('; '),
     };
+    HttpClientRequest? activeRequest;
+    bool succeeded = false, openingExpired = false;
     try {
-      if (transport != null) return await transport!(uri, headers, body);
-      final request = await _http
-          .openUrl(body == null ? 'GET' : 'POST', uri)
-          .timeout(const Duration(seconds: 15));
+      if (transport != null) {
+        final result = await transport!(uri, headers, body);
+        if (_closed) throw const BilimclassFailure('bilimCancelled');
+        succeeded = true;
+        return result;
+      }
+      final opening = _http.openUrl(body == null ? 'GET' : 'POST', uri);
+      // A connection completing after its deadline must not send credentials.
+      unawaited(
+        opening.then<void>((request) {
+          if (openingExpired || _closed) request.abort();
+        }, onError: (Object _, StackTrace _) {}),
+      );
+      final request = await opening.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          openingExpired = true;
+          throw TimeoutException('Connection deadline exceeded');
+        },
+      );
+      activeRequest = request;
+      if (_closed) throw const BilimclassFailure('bilimCancelled');
       request.followRedirects = false;
       headers.forEach(request.headers.set);
       if (body != null) request.write(jsonEncode(body));
@@ -155,6 +221,16 @@ class BilimclassClient {
               domain != uri.host) {
             continue;
           }
+          final path = cookie.path ?? '/';
+          if (!path.startsWith('/') ||
+              path.length > 2048 ||
+              cookie.name.length > 256 ||
+              cookie.value.length > 4096) {
+            continue;
+          }
+          if (!_cookies.containsKey(cookie.name) && _cookies.length >= 64) {
+            continue;
+          }
           final expires = cookie.maxAge == null
               ? cookie.expires
               : clock().add(Duration(seconds: cookie.maxAge!));
@@ -165,10 +241,12 @@ class BilimclassClient {
         final code = response.statusCode;
         await response.listen((_) {}).cancel();
         if (code == 429) {
-          final delay =
-              int.tryParse(response.headers.value('retry-after') ?? '') ?? 60;
-          _retryAfter = clock().add(Duration(seconds: delay.clamp(10, 900)));
-          throw const BilimclassFailure('bilimRateLimited');
+          final delay = _retryDelay(
+            response.headers.value('retry-after'),
+            clock(),
+          );
+          _retryAfter = clock().add(delay);
+          throw BilimclassFailure('bilimRateLimited', retryAfter: delay);
         }
         if (body != null && [400, 401, 422].contains(code)) {
           throw const BilimclassFailure('bilimBadLogin');
@@ -176,17 +254,20 @@ class BilimclassClient {
         if (code == 401) throw const BilimclassFailure('bilimSessionExpired');
         if (code == 403) throw const BilimclassFailure('bilimForbidden');
         if (code == 426) throw const BilimclassFailure('bilimUpgrade');
-        throw const BilimclassFailure('bilimService');
+        final delay = _retryDelay(
+          response.headers.value('retry-after'),
+          clock(),
+          fallback: 30,
+        );
+        _retryAfter = clock().add(delay);
+        throw BilimclassFailure('bilimService', retryAfter: delay);
       }
-      final bytes = <int>[];
-      await for (final part in response.timeout(const Duration(seconds: 15))) {
-        bytes.addAll(part);
-        if (bytes.length > 8 * 1024 * 1024) {
-          request.abort();
-          throw const BilimclassFailure('bilimResponse');
-        }
-      }
-      return _map(jsonDecode(utf8.decode(bytes)));
+      final bytes = await readBoundedBytes(response, maximum: 8 * 1024 * 1024);
+      final result = _map(
+        decodeBoundedJson(utf8.decode(bytes), maximum: 8 * 1024 * 1024),
+      );
+      succeeded = true;
+      return result;
     } on BilimclassFailure {
       rethrow;
     } on FormatException {
@@ -195,6 +276,8 @@ class BilimclassClient {
       throw const BilimclassFailure('bilimNetwork');
     } on IOException {
       throw BilimclassFailure(_closed ? 'bilimCancelled' : 'bilimNetwork');
+    } finally {
+      if (!succeeded) activeRequest?.abort();
     }
   }
 
@@ -231,8 +314,8 @@ class BilimclassClient {
       u['firstname'],
       u['lastname'],
     ].map(_text).where((s) => s.trim().isNotEmpty).join(' ');
-    _chat = _required(u['chatToken']);
-    _access = access;
+    _chat = _headerToken(u['chatToken']);
+    _access = _headerToken(access);
     _identity = {
       'user': _integer(u['userId']),
       'school': _integer(u['school_id']),
@@ -278,6 +361,9 @@ class BilimclassClient {
         _text(teacher).isEmpty ? subjects[key]?.teacher ?? '' : _text(teacher),
         0xff486b45,
       );
+      if (subjects.length > 5000) {
+        throw const BilimclassFailure('bilimResponse');
+      }
       (byName[label] ??= {}).add(key);
       return key;
     }
@@ -305,6 +391,9 @@ class BilimclassClient {
         for (final schedule in _list(row['schedules'])) {
           final s = _map(schedule);
           metadata[_required(s['uuid'])] = {'subject': sid, 'date': s['date']};
+          if (metadata.length > 20000) {
+            throw const BilimclassFailure('bilimResponse');
+          }
         }
       }
       final scores = <String, dynamic>{};
@@ -327,6 +416,9 @@ class BilimclassClient {
             throw const BilimclassFailure('bilimResponse');
           }
           scores[e.key] = e.value;
+          if (scores.length > 20000) {
+            throw const BilimclassFailure('bilimResponse');
+          }
         }
       }
       for (final entry in scores.entries) {
@@ -354,6 +446,9 @@ class BilimclassClient {
           final sid = meta['subject'] as String;
           if (kind == MarkKind.soch && !soch.add((sid, q))) {
             throw const BilimclassFailure('bilimDuplicateSoch');
+          }
+          if (marks.length >= 20000) {
+            throw const BilimclassFailure('bilimResponse');
           }
           marks.add(
             Mark(
@@ -412,7 +507,9 @@ class BilimclassClient {
         final begin = at(slots[0]), finish = at(slots[1]);
         final id =
             'bilim:${u['year']}:$sid:${begin.toIso8601String()}:${finish.toIso8601String()}';
-        final homework = _plain(_text(row['homeworkBody']));
+        final body = _text(row['homeworkBody']);
+        if (body.length > 10000) throw const BilimclassFailure('bilimResponse');
+        final homework = _plain(body);
         lessons.add(
           Lesson(id, sid, begin, finish, _text(row['cabinet']), homework),
         );

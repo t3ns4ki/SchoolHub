@@ -6,21 +6,6 @@ import 'shared.dart';
 import 'motion.dart';
 import 'glass.dart';
 
-Future<void> taskAction(
-  BuildContext context,
-  Future<void> Function() action,
-) async {
-  try {
-    await action();
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.toString())));
-    }
-  }
-}
-
 class TasksPage extends StatefulWidget {
   final AppStore store;
   const TasksPage({super.key, required this.store});
@@ -229,7 +214,7 @@ class _TasksPageState extends State<TasksPage> {
     await route.completed;
     title.dispose();
     if (result != null && context.mounted) {
-      await taskAction(context, () => s.updateTask(result));
+      await userAction(context, s, () => s.updateTask(result));
     }
   }
 }
@@ -251,7 +236,7 @@ class TaskTile extends StatelessWidget {
         leading: Checkbox(
           value: done,
           onChanged: (v) =>
-              taskAction(context, () => store.updateTask(task, done: v)),
+              userAction(context, store, () => store.updateTask(task, done: v)),
         ),
         title: Text(
           task.title,
@@ -306,7 +291,7 @@ class TaskTile extends StatelessWidget {
                   for (final url in task.attachments)
                     TextButton.icon(
                       onPressed: () =>
-                          taskAction(context, () => Desktop.open(url)),
+                          userAction(context, store, () => Desktop.open(url)),
                       icon: const Icon(Icons.open_in_new),
                       label: Text(Uri.parse(url).host),
                     ),
@@ -345,10 +330,14 @@ class TaskTile extends StatelessWidget {
     note.dispose();
     if (context.mounted) {
       if (result == 'save') {
-        await taskAction(context, () => store.updateTask(task, note: value));
+        await userAction(
+          context,
+          store,
+          () => store.updateTask(task, note: value),
+        );
       }
       if (result == 'delete' && context.mounted) {
-        await taskAction(context, () => store.deleteTask(task));
+        await userAction(context, store, () => store.deleteTask(task));
       }
     }
   }

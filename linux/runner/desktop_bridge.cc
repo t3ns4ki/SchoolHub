@@ -141,6 +141,15 @@ void method(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     g_autoptr(GError) error = nullptr;
     if (gtk_show_uri_on_window(window, uri, GDK_CURRENT_TIME, &error)) { success(call); }
     else { failure(call, "OPEN_URI", error->message); }
+  } else if (std::strcmp(name, "clearNotifications") == 0) {
+    FlValue* ids = fl_value_lookup_string(fl_method_call_get_args(call), "ids");
+    if (ids && fl_value_get_type(ids) == FL_VALUE_TYPE_LIST) {
+      for (size_t i = 0; i < fl_value_get_length(ids); ++i) {
+        FlValue* id = fl_value_get_list_value(ids, i);
+        if (fl_value_get_type(id) == FL_VALUE_TYPE_STRING) g_application_withdraw_notification(G_APPLICATION(gtk_window_get_application(window)), fl_value_get_string(id));
+      }
+    }
+    success(call);
   } else if (std::strcmp(name, "notify") == 0) {
     g_autoptr(GNotification) notification = g_notification_new(string_arg(call, "title"));
     g_notification_set_body(notification, string_arg(call, "body"));

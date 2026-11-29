@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'safe_input.dart';
 
 import 'bilimclass.dart';
 import 'desktop.dart';
@@ -29,7 +30,7 @@ class BilimclassLoginVault {
     );
     if (raw == null) return null;
     try {
-      final value = jsonDecode(raw);
+      final value = decodeBoundedJson(raw, maximum: 16384, depthLimit: 8);
       if (value is! Map ||
           value['type'] != 'schoolhub.bilimclass.login' ||
           value['version'] != 1 ||

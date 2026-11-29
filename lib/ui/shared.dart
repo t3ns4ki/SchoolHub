@@ -6,6 +6,22 @@ import '../core/store.dart';
 import 'motion.dart';
 import 'glass.dart';
 
+Future<void> userAction(
+  BuildContext context,
+  AppStore store,
+  Future<void> Function() action,
+) async {
+  try {
+    await action();
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(store.errorText(error))));
+    }
+  }
+}
+
 class Symbols {
   static const home = IconData(0xe88a, fontFamily: 'MaterialSymbols');
   static const calendar = IconData(0xe935, fontFamily: 'MaterialSymbols');

@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart'
-    show LicenseRegistry, LicenseEntryWithLineBreaks;
+    show LicenseRegistry, LicenseEntryWithLineBreaks, kReleaseMode;
 import 'package:flutter/services.dart' show rootBundle, SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
@@ -20,6 +20,7 @@ import 'ui/glass.dart';
 
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid && kReleaseMode) arguments = const [];
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
       'Roboto',
@@ -52,7 +53,7 @@ Future<void> main(List<String> arguments) async {
     runApp(SchoolHub(store: store));
   } catch (error) {
     if (arguments.contains('--self-test')) {
-      stderr.writeln('SCHOOLHUB_SELF_TEST_FAILED: $error');
+      stderr.writeln('SCHOOLHUB_SELF_TEST_FAILED: ${error.runtimeType}');
       exit(1);
     }
     runApp(
@@ -62,7 +63,7 @@ Future<void> main(List<String> arguments) async {
             child: Padding(
               padding: const EdgeInsets.all(32),
               child: SelectableText(
-                'SchoolHub could not open local data.\n$error\n\nYour database has not been reset. Check directory permissions and available disk space.',
+                'SchoolHub could not open local data.\n\nYour database has not been reset. Check directory permissions and available disk space.',
               ),
             ),
           ),

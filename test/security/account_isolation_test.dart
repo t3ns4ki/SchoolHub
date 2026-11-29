@@ -1,0 +1,159 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:schoolhub/core/models.dart';
+import 'package:schoolhub/core/store.dart';
+import 'package:schoolhub/data/bilimclass_login_vault.dart';
+import 'package:schoolhub/data/database.dart';
+import 'package:schoolhub/data/desktop.dart';
+import '../bilimclass_test.dart' show Fixture;
+import '../bilimclass_credentials_test.dart' show MemoryVault;
+
+class GatedDatabase extends LocalDatabase {
+  Completer<void>? gate;
+  final reached = Completer<void>();
+  GatedDatabase(super.path);
+  @override
+  Future<void> put(Map<String, dynamic> values) async {
+    if (gate != null &&
+        values.containsKey('diary') &&
+        !values.containsKey('source')) {
+      if (!reached.isCompleted) reached.complete();
+      await gate!.future;
+    }
+    await super.put(values);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory temp;
+  late LocalDatabase db;
+  late Fixture api;
+  late BilimclassLoginVault vault;
+  final stores = <AppStore>[];
+  setUp(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          Desktop.channel,
+          (c) async => c.method == 'appearance' ? <String, dynamic>{} : null,
+        );
+    temp = await Directory.systemTemp.createTemp(
+      'schoolhub-isolated-security-',
+    );
+    db = await LocalDatabase.open(directory: temp.path);
+    api = Fixture();
+    vault = BilimclassLoginVault(backend: MemoryVault());
+  });
+  tearDown(() async {
+    for (final s in stores) {
+      s.dispose();
+    }
+    stores.clear();
+    await temp.delete(recursive: true);
+  });
+  AppStore create(LocalDatabase database) {
+    final s = AppStore(
+      database,
+      bilimclassFactory: api.client,
+      loginVault: vault,
+    );
+    stores.add(s);
+    return s;
+  }
+
+  test(
+    'personal tasks are isolated between authenticated accounts and hidden after logout',
+    () async {
+      final s = create(db);
+      await s.init();
+      await s.connectBilimclass('fixture-a', 'fake-password-a');
+      final task = Task(
+        'shared-id',
+        '',
+        'Private task for account A',
+        DateTime(2026, 12, 1),
+        personal: true,
+      );
+      await s.updateTask(task, done: true, note: 'Private note A');
+      api.user = 2;
+      await s.connectBilimclass('fixture-b', 'fake-password-b');
+      expect(s.tasks.any((t) => t.title == task.title), isFalse);
+      expect(s.note(task.id), isEmpty);
+      await s.updateTask(
+        Task(
+          'shared-id',
+          '',
+          'Private task B',
+          DateTime(2026, 12, 2),
+          personal: true,
+        ),
+        note: 'Private note B',
+      );
+      api.user = 1;
+      await s.connectBilimclass('fixture-a', 'fake-password-a');
+      expect(s.tasks.singleWhere((t) => t.id == task.id).title, task.title);
+      expect(s.note(task.id), 'Private note A');
+      await s.disconnectBilimclass();
+      expect(s.tasks.any((t) => t.id == task.id), isFalse);
+    },
+  );
+
+  test(
+    'source changes withdraw account notifications and reset persisted IDs',
+    () async {
+      final calls = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(Desktop.channel, (call) async {
+            if (call.method == 'clearNotifications') {
+              calls.addAll((call.arguments['ids'] as List).cast<String>());
+            }
+            return call.method == 'appearance' ? <String, dynamic>{} : null;
+          });
+      final s = create(db);
+      await s.init();
+      s.notified['synthetic-account-a-task'] = 'fake-date';
+      await s.connectBilimclass('fixture-a', 'fake-password-a');
+      expect(calls, contains('synthetic-account-a-task'));
+      expect((await db.load())['kv']['notified'], isEmpty);
+      s.notified['synthetic-logout-task'] = 'fake-date';
+      await s.disconnectBilimclass();
+      expect(calls, contains('synthetic-logout-task'));
+      expect((await db.load())['kv']['notified'], isEmpty);
+    },
+  );
+
+  test(
+    'source changes cannot race a pending authenticated refresh commit',
+    () async {
+      final gated = GatedDatabase(db.path);
+      final s = create(gated);
+      await s.init();
+      await s.connectBilimclass('fixture-a', 'fake-password-a');
+      await Future<void>.delayed(const Duration(seconds: 10));
+      gated.gate = Completer<void>();
+      final pending = s.refresh();
+      await gated.reached.future;
+      Object? rejected;
+      try {
+        await s.demo();
+      } catch (e) {
+        rejected = e;
+      }
+      gated.gate!.complete();
+      await pending;
+      expect(
+        rejected,
+        isNotNull,
+        reason:
+            'A source-changing action must be rejected or serialized during refresh',
+      );
+      expect(s.source, 'bilimclass');
+      expect(
+        jsonEncode((await db.load())['kv']['diary']),
+        jsonEncode(s.diary!.toJson()),
+      );
+    },
+  );
+}

@@ -46,11 +46,42 @@ public final class PlatformChecks extends Instrumentation {
             check(new JSONObject(store.run(path, "load", "{}")).getJSONObject("personal").length() == 0, "Delete task");
             store.run(path, "clear", "{}");
             check(new JSONObject(store.run(path, "load", "{}")).getJSONObject("kv").length() == 0, "Clear storage");
+            // Identical IDs in two profiles must never cross account boundaries.
+            String literal = "'; DROP TABLE personal; --";
+            store.run(path, "personal", new JSONObject().put("owner", "bilimclass:school:a").put("id", literal).put("note", "Synthetic A").put("task", new JSONObject().put("title", "A")).toString());
+            store.run(path, "personal", new JSONObject().put("owner", "bilimclass:school:b").put("id", literal).put("note", "Synthetic B").put("task", new JSONObject().put("title", "B")).toString());
+            check(new JSONObject(store.run(path,"load","{\"owner\":\"bilimclass:school:a\"}")).getJSONObject("personal").getJSONObject(literal).getString("note").equals("Synthetic A"), "Profile A isolation and SQL bindings");
+            check(new JSONObject(store.run(path,"load","{\"owner\":\"bilimclass:school:b\"}")).getJSONObject("personal").getJSONObject(literal).getString("note").equals("Synthetic B"), "Profile B isolation");
+            check(new JSONObject(store.run(path,"load","{}")).getJSONObject("personal").length() == 0, "Logout local workspace isolation");
+            store.run(path, "clear", "{}");
+            // Exercise an actual schema-1 database, not merely the new schema.
+            file.delete();
+            android.database.sqlite.SQLiteDatabase legacy = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null);
+            legacy.execSQL("CREATE TABLE kv (key TEXT PRIMARY KEY,value TEXT NOT NULL)");
+            legacy.execSQL("CREATE TABLE personal (id TEXT PRIMARY KEY,done INTEGER NOT NULL DEFAULT 0,note TEXT NOT NULL DEFAULT '',task TEXT)");
+            legacy.execSQL("INSERT INTO kv VALUES (?,?)", new Object[]{"source", JSONObject.quote("bilimclass")});
+            legacy.execSQL("INSERT INTO kv VALUES (?,?)", new Object[]{"sourcePath", JSONObject.quote("school:student:year")});
+            legacy.execSQL("INSERT INTO personal VALUES (?,?,?,?)", new Object[]{"old-task",0,"Synthetic legacy","{\"title\":\"Legacy\"}"});
+            legacy.execSQL("INSERT INTO personal VALUES (?,?,?,?)", new Object[]{"school-note",1,"Synthetic school note",null});
+            legacy.setVersion(1); legacy.close();
+            store.run(path, "init", "{}");
+            check(new JSONObject(store.run(path,"load","{}")).getJSONObject("personal").has("school-note"), "Legacy school notes bind cached identity");
+            check(!new JSONObject(store.run(path,"load","{}")).getJSONObject("personal").has("old-task"), "Legacy task owner is never guessed");
+            check(new JSONObject(store.run(path,"load","{\"owner\":\"local\"}")).getJSONObject("personal").has("old-task"), "Legacy tasks preserved in local workspace");
             boolean rejected = false;
             try { store.run("/sdcard/schoolhub.sqlite3", "init", "{}"); } catch (SecurityException expected) { rejected = true; }
             check(rejected, "Private storage boundary");
             vault.clear(); check(vault.read() == null, "Empty keystore");
             vault.write("synthetic-test-value-үй"); check(vault.read().equals("synthetic-test-value-үй"), "Keystore roundtrip");
+            android.content.SharedPreferences encrypted = context.getSharedPreferences("integration-checks", Context.MODE_PRIVATE);
+            String firstCiphertext = encrypted.getString("ciphertext", "");
+            check(!firstCiphertext.contains("synthetic-test-value"), "No plaintext secret in preferences");
+            vault.write("synthetic-test-value-үй");
+            check(!firstCiphertext.equals(encrypted.getString("ciphertext", "")), "Fresh GCM nonce for repeated plaintext");
+            encrypted.edit().putString("ciphertext", "AAAA").commit();
+            boolean authenticationFailed = false;
+            try { vault.read(); } catch (Exception expected) { authenticationFailed = true; }
+            check(authenticationFailed, "Tampered ciphertext fails closed");
             vault.clear(); check(vault.read() == null, "Keystore clear");
             result.putString("stream", "SchoolHub Android SQLite and Keystore checks passed\n");
             finish(Activity.RESULT_OK, result);

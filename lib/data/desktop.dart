@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'dart:io';
+import 'safe_input.dart';
 
 class Desktop {
   static const channel = MethodChannel('io.github.t3ns4ki.SchoolHub/desktop');
@@ -28,6 +29,19 @@ class Desktop {
     }
   }
 
+  static Future<void> discardSelection(String path) async {
+    if (Platform.isAndroid) {
+      await channel.invokeMethod('discardSelection', {'path': path});
+    }
+  }
+
+  static Future<void> discardDocuments() async {
+    if (Platform.isAndroid) await channel.invokeMethod('discardDocuments');
+  }
+
+  static Future<void> clearNotifications(Iterable<String> ids) =>
+      channel.invokeMethod('clearNotifications', {'ids': ids.toList()});
+
   static Future<void> writeText(String target, String text) async {
     if (Uri.tryParse(target)?.scheme == 'content') {
       await channel.invokeMethod('writeDocument', {
@@ -35,7 +49,7 @@ class Desktop {
         'text': text,
       });
     } else {
-      await File(target).writeAsString(text, flush: true);
+      await writePrivateTextFile(target, text);
     }
   }
 

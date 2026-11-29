@@ -137,7 +137,11 @@ void main() {
       await restarted.disconnectBilimclass();
       expect(await vault.read(), isNull);
       expect(restarted.diary, isNull);
-      expect(restarted.isDone('personal'), isTrue);
+      expect(restarted.isDone('personal'), isFalse);
+      final privateProfile = await db.load(
+        owner: LocalDatabase.personalOwner('bilimclass', saved.accountKey),
+      );
+      expect(privateProfile['personal']['personal']['done'], isTrue);
     },
   );
 

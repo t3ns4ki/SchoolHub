@@ -20,11 +20,17 @@ class LocalDatabase {
               : defaultDirectory()),
     );
     await dir.create(recursive: true);
+    if (Platform.isLinux &&
+        (await Process.run('chmod', ['700', dir.path])).exitCode != 0) {
+      throw const FileSystemException(
+        'Could not protect application directory',
+      );
+    }
     final db = LocalDatabase('${dir.path}/schoolhub.sqlite3');
     await db._run('init');
-    if (Platform.isLinux) {
-      await Process.run('chmod', ['700', dir.path]);
-      await Process.run('chmod', ['600', db.path]);
+    if (Platform.isLinux &&
+        (await Process.run('chmod', ['600', db.path])).exitCode != 0) {
+      throw const FileSystemException('Could not protect application database');
     }
     return db;
   }
@@ -48,6 +54,17 @@ class LocalDatabase {
     final home = env['HOME'];
     if (home == null || home.isEmpty) throw StateError('HOME is unavailable');
     return '$home/.local/share/io.github.t3ns4ki.SchoolHub';
+  }
+
+  /// Personal data belongs to an authenticated identity, not to a school year.
+  /// Demo/manual work uses the separate local workspace.
+  static String personalOwner(Object? source, Object? sourcePath) {
+    if (source != 'bilimclass') return 'local';
+    if (sourcePath is! String || sourcePath.isEmpty) {
+      throw StateError('Invalid cached account identity');
+    }
+    final parts = sourcePath.split(':');
+    return 'bilimclass:${parts.length == 3 ? parts.take(2).join(':') : sourcePath}';
   }
 
   Future<dynamic> _run(String op, [Map<String, dynamic> args = const {}]) {
@@ -76,37 +93,91 @@ class LocalDatabase {
       try {
         db.execute('PRAGMA busy_timeout=5000');
         db.execute('PRAGMA foreign_keys=ON');
+        db.execute('PRAGMA secure_delete=ON');
+        String currentOwner() {
+          final values = {
+            for (final r in db.select(
+              "SELECT key,value FROM kv WHERE key IN ('source','sourcePath')",
+            ))
+              r['key']: jsonDecode(r['value'] as String),
+          };
+          return personalOwner(values['source'], values['sourcePath']);
+        }
+
         if (op == 'init') {
           db.execute('PRAGMA journal_mode=WAL');
-          db.execute(
-            'CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
-          );
-          db.execute(
-            'CREATE TABLE IF NOT EXISTS personal (id TEXT PRIMARY KEY, done INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT \'\', task TEXT)',
-          );
-          db.execute('PRAGMA user_version=1');
+          db.execute('BEGIN IMMEDIATE');
+          try {
+            if (db.select('PRAGMA user_version').first.values.first as int >
+                2) {
+              throw StateError('A newer database version is required');
+            }
+            db.execute(
+              'CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+            );
+            const columns =
+                "owner TEXT NOT NULL, id TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', task TEXT, PRIMARY KEY(owner,id)";
+            final old = db.select(
+              "SELECT name FROM sqlite_master WHERE type='table' AND name='personal'",
+            );
+            if (old.isEmpty) {
+              db.execute('CREATE TABLE personal ($columns)');
+            } else if (!db
+                .select('PRAGMA table_info(personal)')
+                .any((r) => r['name'] == 'owner')) {
+              db.execute('CREATE TABLE personal_scoped_migration ($columns)');
+              // Legacy personal tasks have no provable account ownership. Keep
+              // them in the local workspace, never guess a student's identity.
+              db.execute(
+                "INSERT INTO personal_scoped_migration(owner,id,done,note,task) SELECT CASE WHEN task IS NULL THEN ? ELSE 'local' END,id,done,note,task FROM personal",
+                [currentOwner()],
+              );
+              db.execute('DROP TABLE personal');
+              db.execute(
+                'ALTER TABLE personal_scoped_migration RENAME TO personal',
+              );
+            }
+            db.execute('PRAGMA user_version=2');
+            db.execute('COMMIT');
+          } catch (_) {
+            db.execute('ROLLBACK');
+            rethrow;
+          }
           return null;
         }
         if (op == 'load') {
-          return {
-            'kv': {
-              for (final r in db.select('SELECT * FROM kv'))
-                r['key'] as String: jsonDecode(r['value'] as String),
-            },
-            'personal': {
-              for (final r in db.select('SELECT * FROM personal'))
-                r['id'] as String: {
-                  'done': r['done'] == 1,
-                  'note': r['note'],
-                  'task': r['task'] == null
-                      ? null
-                      : jsonDecode(r['task'] as String),
-                },
-            },
-          };
+          db.execute('BEGIN');
+          try {
+            final owner = args['owner'] as String? ?? currentOwner();
+            final result = {
+              'kv': {
+                for (final r in db.select('SELECT * FROM kv ORDER BY key'))
+                  r['key'] as String: jsonDecode(r['value'] as String),
+              },
+              'personal': {
+                for (final r in db.select(
+                  'SELECT * FROM personal WHERE owner=?',
+                  [owner],
+                ))
+                  r['id'] as String: {
+                    'done': r['done'] == 1,
+                    'note': r['note'],
+                    'task': r['task'] == null
+                        ? null
+                        : jsonDecode(r['task'] as String),
+                  },
+              },
+            };
+            db.execute('COMMIT');
+            return result;
+          } catch (_) {
+            db.execute('ROLLBACK');
+            rethrow;
+          }
         }
         db.execute('BEGIN IMMEDIATE');
         try {
+          final owner = args['owner'] as String? ?? currentOwner();
           if (op == 'put') {
             for (final e in args.entries) {
               db.execute('INSERT OR REPLACE INTO kv VALUES (?, ?)', [
@@ -116,8 +187,9 @@ class LocalDatabase {
             }
           } else if (op == 'personal') {
             db.execute(
-              'INSERT INTO personal (id, done, note, task) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET done=excluded.done, note=excluded.note, task=excluded.task',
+              'INSERT INTO personal (owner, id, done, note, task) VALUES (?, ?, ?, ?, ?) ON CONFLICT(owner,id) DO UPDATE SET done=excluded.done, note=excluded.note, task=excluded.task',
               [
+                owner,
                 args['id'],
                 args['done'] == true ? 1 : 0,
                 args['note'],
@@ -125,9 +197,10 @@ class LocalDatabase {
               ],
             );
           } else if (op == 'deleteTask') {
-            db.execute('DELETE FROM personal WHERE id=? AND task IS NOT NULL', [
-              args['id'],
-            ]);
+            db.execute(
+              'DELETE FROM personal WHERE owner=? AND id=? AND task IS NOT NULL',
+              [owner, args['id']],
+            );
           } else if (op == 'snapshot') {
             db.execute('DELETE FROM personal WHERE task IS NULL');
             for (final e in args.entries) {
@@ -152,7 +225,7 @@ class LocalDatabase {
           db.execute('ROLLBACK');
           rethrow;
         }
-        if (op == 'clear' || op == 'clearCache') {
+        if (op == 'clear' || op == 'clearCache' || op == 'snapshot') {
           db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
           db.execute('VACUUM');
         }
@@ -163,8 +236,8 @@ class LocalDatabase {
     });
   }
 
-  Future<Map<String, dynamic>> load() async =>
-      Map<String, dynamic>.from(await _run('load') as Map);
+  Future<Map<String, dynamic>> load({String? owner}) async =>
+      Map<String, dynamic>.from(await _run('load', {'owner': ?owner}) as Map);
   Future<void> put(Map<String, dynamic> values) async {
     await _run('put', values);
   }
@@ -177,18 +250,20 @@ class LocalDatabase {
     String id,
     bool done,
     String note,
-    Map<String, dynamic>? task,
-  ) async {
+    Map<String, dynamic>? task, {
+    String? owner,
+  }) async {
     await _run('personal', {
       'id': id,
       'done': done,
       'note': note,
       'task': task,
+      'owner': ?owner,
     });
   }
 
-  Future<void> deleteTask(String id) async {
-    await _run('deleteTask', {'id': id});
+  Future<void> deleteTask(String id, {String? owner}) async {
+    await _run('deleteTask', {'id': id, 'owner': ?owner});
   }
 
   Future<void> clear({bool cacheOnly = false}) async {

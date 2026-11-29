@@ -14,6 +14,8 @@ import '../data/bilimclass_login_vault.dart';
 import 'calculator.dart';
 import 'models.dart';
 import 'strings.dart';
+import 'failures.dart';
+import '../data/safe_input.dart';
 
 class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   final LocalDatabase db;
@@ -39,6 +41,10 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   bool? desktopDark;
   int? androidSdk;
   Timer? _timer;
+  Future<void>? _notificationWork;
+  bool _ticking = false, _clearing = false;
+  int _settingsWriters = 0;
+  Completer<void>? _settingsIdle;
   DateTime _lastRefreshAttempt = DateTime.fromMillisecondsSinceEpoch(0);
   final BilimclassClient Function() _bilimclassFactory;
   BilimclassClient? _bilimclass, _connecting;
@@ -48,6 +54,33 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   bool get canCancelBilimclassLogin => !_committingLogin;
   bool _disposed = false;
   String? syncError;
+  DateTime? _providerRetryAfter;
+  void _checkProviderCooldown() {
+    if (_providerRetryAfter != null &&
+        DateTime.now().isBefore(_providerRetryAfter!)) {
+      throw const BilimclassFailure('bilimRateLimited');
+    }
+  }
+
+  void _recordProviderFailure(Object error) {
+    if (error is! BilimclassFailure) return;
+    final delay =
+        error.retryAfter ??
+        switch (error.key) {
+          'bilimBadLogin' => const Duration(seconds: 5),
+          'bilimNetwork' ||
+          'bilimService' ||
+          'bilimForbidden' => const Duration(seconds: 30),
+          'bilimResponse' || 'bilimUpgrade' => const Duration(minutes: 1),
+          _ => null,
+        };
+    if (delay == null) return;
+    final next = DateTime.now().add(delay);
+    if (_providerRetryAfter == null || next.isAfter(_providerRetryAfter!)) {
+      _providerRetryAfter = next;
+    }
+  }
+
   bool get bilimclassConnected => _bilimclass?.authenticated ?? false;
   AppStore(
     this.db, {
@@ -71,7 +104,10 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   String errorText(Object error) {
-    if (error is BilimclassFailure) return t(error.key);
+    if (error is AppFailure) return t(error.key);
+    if (error is FormatException) return t('invalidData');
+    if (error is FileSystemException) return t('localFileError');
+    if (error is TimeoutException) return t('operationTimeout');
     if (Platform.isAndroid && error is PlatformException) {
       final key = switch (error.code) {
         'FILE_ACCESS' || 'FILE_PICKER' => 'androidFileAccess',
@@ -83,7 +119,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       };
       if (key != null) return t(key);
     }
-    return error.toString();
+    return t('operationFailed');
   }
 
   String t(String key) => translate(key, language);
@@ -174,28 +210,37 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> persistSettings() async {
-    await db.put({
-      'settings': {
-        'language': language,
-        'theme': theme,
-        'design': design,
-        'reduceTransparency': reduceTransparency,
-        'backgroundPath': backgroundPath,
-        'glassEffect': glassEffect,
-        'backgroundBlur': backgroundBlur,
-        'seed': seed,
-        'syncMinutes': syncMinutes,
-        'animations': animations,
-        'notifications': notifications,
-        'compact': compact,
-        'portalAccent': portalAccent,
-        'widgets': widgets,
-        'hidden': hidden.toList(),
-        'weights': policy.weights,
-        'thresholds': policy.thresholds,
-      },
-    });
-    notifyListeners();
+    if (_clearing) throw const BilimclassFailure('bilimBusy');
+    if (_settingsWriters++ == 0) _settingsIdle = Completer<void>();
+    try {
+      await db.put({
+        'settings': {
+          'language': language,
+          'theme': theme,
+          'design': design,
+          'reduceTransparency': reduceTransparency,
+          'backgroundPath': backgroundPath,
+          'glassEffect': glassEffect,
+          'backgroundBlur': backgroundBlur,
+          'seed': seed,
+          'syncMinutes': syncMinutes,
+          'animations': animations,
+          'notifications': notifications,
+          'compact': compact,
+          'portalAccent': portalAccent,
+          'widgets': widgets,
+          'hidden': hidden.toList(),
+          'weights': policy.weights,
+          'thresholds': policy.thresholds,
+        },
+      });
+      if (!_disposed) notifyListeners();
+    } finally {
+      if (--_settingsWriters == 0) {
+        _settingsIdle?.complete();
+        _settingsIdle = null;
+      }
+    }
   }
 
   void previewBackgroundBlur(double value) {
@@ -204,11 +249,27 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> setBackground(String path) async {
+    if (busy) throw const BilimclassFailure('bilimBusy');
+    busy = true;
+    notifyListeners();
+    try {
+      await _setBackground(path);
+    } finally {
+      try {
+        await Desktop.discardSelection(path);
+      } finally {
+        busy = false;
+        if (!_disposed) notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _setBackground(String path) async {
     final source = File(path);
     if (await source.length() > 20 * 1024 * 1024) {
-      throw FormatException(t('backgroundTooLarge'));
+      throw const InputFailure('backgroundTooLarge');
     }
-    final bytes = await source.readAsBytes();
+    final bytes = await readBoundedFile(source, maximum: 20 * 1024 * 1024);
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     ui.ImageDescriptor? descriptor;
     ui.Codec? codec;
@@ -219,14 +280,14 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       if (descriptor.width * descriptor.height > 32 * 1024 * 1024 ||
           descriptor.width > 8192 ||
           descriptor.height > 8192) {
-        throw FormatException(t('backgroundTooLarge'));
+        throw const InputFailure('backgroundTooLarge');
       }
       codec = await descriptor.instantiateCodec(
         targetWidth: descriptor.width > 2048 ? 2048 : descriptor.width,
       );
       image = (await codec.getNextFrame()).image;
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw FormatException(t('invalidBackground'));
+      if (data == null) throw const InputFailure('invalidBackground');
       png = data.buffer.asUint8List();
     } finally {
       image?.dispose();
@@ -253,6 +314,18 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> clearBackground() async {
+    if (busy) throw const BilimclassFailure('bilimBusy');
+    busy = true;
+    notifyListeners();
+    try {
+      await _clearBackground();
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> _clearBackground() async {
     final previous = backgroundPath;
     backgroundPath = '';
     try {
@@ -272,15 +345,41 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     final file = File(path).absolute;
     if (file.parent.path == folder &&
         file.uri.pathSegments.last.startsWith('schoolhub-bg-')) {
-      try {
-        if (await file.exists()) await file.delete();
-      } on FileSystemException {
-        /* Optional cleanup. */
+      if (await file.exists()) await file.delete();
+    }
+  }
+
+  Future<void> _removeAllOwnedBackgrounds() async {
+    final folder = Directory('${File(db.path).parent.path}/backgrounds');
+    if (!await folder.exists()) return;
+    await for (final entry in folder.list(followLinks: false)) {
+      if (entry is File &&
+          entry.uri.pathSegments.last.startsWith('schoolhub-bg-')) {
+        await entry.delete();
       }
     }
   }
 
+  Future<void> _clearNotifications() async {
+    await _notificationWork;
+    await Desktop.clearNotifications(notified.keys);
+    notified = {};
+    await db.put({'notified': notified});
+  }
+
   Future<void> demo() async {
+    if (busy) throw const BilimclassFailure('bilimBusy');
+    busy = true;
+    notifyListeners();
+    try {
+      await _demo();
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> _demo() async {
     final raw = await rootBundle.loadString('assets/demo.json');
     final j = jsonDecode(raw) as Map<String, dynamic>;
     final today = DateUtils.dateOnly(DateTime.now());
@@ -298,6 +397,11 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     final parsed = Diary.parse(jsonEncode(j));
+    final localPersonal = Map<String, dynamic>.from(
+      (await db.load(owner: 'local'))['personal'] as Map,
+    )..removeWhere((_, v) => v['task'] == null);
+    await _clearNotifications();
+    await Desktop.discardDocuments();
     await db.snapshot({
       'diary': parsed.toJson(),
       'source': 'demo',
@@ -309,18 +413,39 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     source = 'demo';
     sourcePath = '';
     importedAt = null;
-    personal.removeWhere((key, value) => value['task'] == null);
+    personal = localPersonal;
     notifyListeners();
   }
 
   Future<void> importFile(String path) async {
+    if (busy) throw const BilimclassFailure('bilimBusy');
+    busy = true;
+    notifyListeners();
+    try {
+      await _importFile(path);
+    } finally {
+      try {
+        await Desktop.discardSelection(path);
+      } finally {
+        busy = false;
+        if (!_disposed) notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _importFile(String path) async {
     await Desktop.prepareFile(path);
     final file = File(path);
     if (await file.length() > 5 * 1024 * 1024) {
       throw const FormatException('File exceeds 5 MiB');
     }
-    final raw = await file.readAsString();
+    final raw = utf8.decode(
+      await readBoundedFile(file, maximum: 5 * 1024 * 1024),
+    );
     final parsed = await Isolate.run(() => Diary.parse(raw));
+    final localPersonal = Map<String, dynamic>.from(
+      (await db.load(owner: 'local'))['personal'] as Map,
+    );
     final now = DateTime.now();
     // Personal completion is only retained when refreshing the exact same source.
     if (source == 'manual' &&
@@ -333,14 +458,16 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         'importedAt': now.toIso8601String(),
       });
     } else {
+      await _clearNotifications();
       await db.snapshot({
         'diary': parsed.toJson(),
         'source': 'manual',
         'sourcePath': path,
         'importedAt': now.toIso8601String(),
       });
-      personal.removeWhere((key, value) => value['task'] == null);
+      localPersonal.removeWhere((key, value) => value['task'] == null);
     }
+    personal = localPersonal;
     _closeBilimclass();
     diary = parsed;
     source = 'manual';
@@ -355,8 +482,9 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     if (source != 'manual' && source != 'bilimclass') {
-      throw StateError(t(source == 'demo' ? 'demoRefresh' : 'chooseSource'));
+      throw AppFailure(source == 'demo' ? 'demoRefresh' : 'chooseSource');
     }
+    if (source == 'bilimclass') _checkProviderCooldown();
     if (source == 'bilimclass' &&
         DateTime.now().difference(_lastRefreshAttempt).inSeconds < 10) {
       throw const BilimclassFailure('bilimRateLimited');
@@ -394,10 +522,11 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       if (!await File(sourcePath).exists()) {
-        throw StateError(t('missingFile'));
+        throw const AppFailure('missingFile');
       }
-      await importFile(sourcePath);
+      await _importFile(sourcePath);
     } on BilimclassFailure catch (error) {
+      _recordProviderFailure(error);
       if (error.key == 'bilimSessionExpired') _closeBilimclass();
       syncError = error.key;
       rethrow;
@@ -456,6 +585,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Only the OS vault stores the password; API tokens remain session-only.
   Future<void> connectBilimclass(String login, String password) async {
+    _checkProviderCooldown();
     if (busy) throw const BilimclassFailure('bilimBusy');
     busy = true;
     ++_bilimclassAttempt;
@@ -463,6 +593,11 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     _connecting = candidate;
     notifyListeners();
     try {
+      // Fail before contacting the provider when secure storage is unavailable.
+      await _loginVault.read();
+      if (_disposed || _connecting != candidate) {
+        throw const BilimclassFailure('bilimCancelled');
+      }
       final parsed =
           await (() async {
             await candidate.login(login, password);
@@ -485,6 +620,15 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         'sourcePath': key,
         'importedAt': now.toIso8601String(),
       };
+      final nextPersonal = Map<String, dynamic>.from(
+        (await db.load(
+              owner: LocalDatabase.personalOwner('bilimclass', key),
+            ))['personal']
+            as Map,
+      );
+      if (_disposed || _connecting != candidate) {
+        throw const BilimclassFailure('bilimCancelled');
+      }
       _committingLogin = true;
       notifyListeners();
       await _loginVault.saveWithCommit(
@@ -496,13 +640,16 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
           if (source == 'bilimclass' && sourcePath == key) {
             await db.put(values);
           } else {
+            await _clearNotifications();
+            await Desktop.discardDocuments();
             await db.snapshot(values);
           }
         },
       );
       if (source != 'bilimclass' || sourcePath != key) {
-        personal.removeWhere((key, value) => value['task'] == null);
+        nextPersonal.removeWhere((key, value) => value['task'] == null);
       }
+      personal = nextPersonal;
       _bilimclass?.close();
       _bilimclass = candidate;
       _connecting = null;
@@ -512,7 +659,8 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       importedAt = now;
       syncError = null;
       _lastRefreshAttempt = now;
-    } catch (_) {
+    } catch (error) {
+      _recordProviderFailure(error);
       candidate.close();
       rethrow;
     } finally {
@@ -541,14 +689,18 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     busy = true;
     notifyListeners();
     try {
+      final localPersonal = Map<String, dynamic>.from(
+        (await db.load(owner: 'local'))['personal'] as Map,
+      )..removeWhere((_, v) => v['task'] == null);
       await _loginVault.clear();
+      await _clearNotifications();
       await db.clear(cacheOnly: true);
       _closeBilimclass();
       diary = null;
       source = 'empty';
       sourcePath = '';
       importedAt = null;
-      personal.removeWhere((key, value) => value['task'] == null);
+      personal = localPersonal;
     } finally {
       busy = false;
       if (!_disposed) notifyListeners();
@@ -556,6 +708,18 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> updateTask(Task task, {bool? done, String? note}) async {
+    if (busy) throw const BilimclassFailure('bilimBusy');
+    busy = true;
+    try {
+      await _updateTask(task, done: done, note: note);
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> _updateTask(Task task, {bool? done, String? note}) async {
+    final owner = LocalDatabase.personalOwner(source, sourcePath);
     final entry = {
       'done': done ?? isDone(task.id),
       'note': note ?? this.note(task.id),
@@ -566,16 +730,35 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       entry['done'] as bool,
       entry['note'] as String,
       entry['task'] as Map<String, dynamic>?,
+      owner: owner,
     );
+    if (owner != LocalDatabase.personalOwner(source, sourcePath) || _disposed) {
+      return;
+    }
     personal[task.id] = entry;
     notifyListeners();
   }
 
   Future<void> deleteTask(Task task) async {
+    if (busy) throw const BilimclassFailure('bilimBusy');
+    busy = true;
+    try {
+      await _deleteTask(task);
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> _deleteTask(Task task) async {
     if (!task.personal) {
       throw StateError('Read-only school task');
     }
-    await db.deleteTask(task.id);
+    final owner = LocalDatabase.personalOwner(source, sourcePath);
+    await db.deleteTask(task.id, owner: owner);
+    if (owner != LocalDatabase.personalOwner(source, sourcePath) || _disposed) {
+      return;
+    }
     personal.remove(task.id);
     notifyListeners();
   }
@@ -595,12 +778,20 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> clear({bool cacheOnly = false}) async {
     if (busy) throw const BilimclassFailure('bilimBusy');
     busy = true;
+    _clearing = true;
     notifyListeners();
     try {
+      await _settingsIdle?.future;
+      final localPersonal = cacheOnly
+          ? Map<String, dynamic>.from(
+              (await db.load(owner: 'local'))['personal'] as Map,
+            )
+          : <String, dynamic>{};
       // Keep local data if the OS cannot confirm deletion of saved credentials.
       if (!cacheOnly) {
         await _loginVault.clear();
       }
+      await _clearNotifications();
       await db.clear(cacheOnly: cacheOnly);
       cancelBilimclassLogin();
       _closeBilimclass();
@@ -608,11 +799,12 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       source = 'empty';
       sourcePath = '';
       importedAt = null;
-      personal.removeWhere((key, value) => !cacheOnly || value['task'] == null);
+      localPersonal.removeWhere((key, value) => value['task'] == null);
+      personal = localPersonal;
       if (!cacheOnly) {
         design = 'materialYou';
         reduceTransparency = false;
-        await _removeOwnedBackground(backgroundPath);
+        await _removeAllOwnedBackgrounds();
         backgroundPath = '';
         glassEffect = 'blur';
         backgroundBlur = 18;
@@ -630,12 +822,23 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         policy = GradePolicy();
       }
     } finally {
+      _clearing = false;
       busy = false;
       if (!_disposed) notifyListeners();
     }
   }
 
   Future<void> _tick() async {
+    if (_disposed || busy || _ticking) return;
+    _ticking = true;
+    try {
+      await _tickOnce();
+    } finally {
+      _ticking = false;
+    }
+  }
+
+  Future<void> _tickOnce() async {
     final now = DateTime.now();
     notifyListeners();
     if (syncMinutes > 0 &&
@@ -647,6 +850,9 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
                   'bilimAccountChanged',
                   'bilimSecureStorage',
                   'bilimSessionExpired',
+                  'bilimUpgrade',
+                  'bilimResponse',
+                  'bilimDuplicateSoch',
                 }.contains(syncError))) &&
         now.difference(_lastRefreshAttempt).inMinutes >= syncMinutes) {
       try {
@@ -655,22 +861,33 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         /* Cache remains intact; manual refresh exposes the error. */
       }
     }
-    if (notifications) {
-      for (final task in tasks) {
-        final remaining = task.due.difference(now);
-        if (isDone(task.id) ||
-            remaining.isNegative ||
-            remaining > const Duration(days: 1) ||
-            notified[task.id] == task.due.toIso8601String()) {
-          continue;
-        }
-        try {
-          await Desktop.notify(task.id, t('notificationTitle'), task.title);
-          notified[task.id] = task.due.toIso8601String();
-          await db.put({'notified': notified});
-        } on PlatformException {
-          /* Retry on next minute if the portal is unavailable. */
-        }
+    if (notifications && !busy && !_disposed) {
+      final work = _notifyTasks(now);
+      _notificationWork = work;
+      try {
+        await work;
+      } finally {
+        _notificationWork = null;
+      }
+    }
+  }
+
+  Future<void> _notifyTasks(DateTime now) async {
+    for (final task in tasks) {
+      if (busy || _disposed) return;
+      final remaining = task.due.difference(now);
+      if (isDone(task.id) ||
+          remaining.isNegative ||
+          remaining > const Duration(days: 1) ||
+          notified[task.id] == task.due.toIso8601String()) {
+        continue;
+      }
+      try {
+        await Desktop.notify(task.id, t('notificationTitle'), task.title);
+        notified[task.id] = task.due.toIso8601String();
+        await db.put({'notified': notified});
+      } catch (_) {
+        // No raw exception or task content is logged. Retry next minute.
       }
     }
   }

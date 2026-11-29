@@ -28,8 +28,9 @@ std::wstring Wide(const std::string& value) {
 std::string Utf8(const wchar_t* value) {
   if (!value || !*value) return {};
   int count = WideCharToMultiByte(CP_UTF8, 0, value, -1, nullptr, 0, nullptr, nullptr);
+  if (count <= 1) return {};
   std::string result(static_cast<size_t>(count), '\0');
-  WideCharToMultiByte(CP_UTF8, 0, value, -1, result.data(), count, nullptr, nullptr);
+  if (!WideCharToMultiByte(CP_UTF8, 0, value, -1, result.data(), count, nullptr, nullptr)) return {};
   result.pop_back();
   return result;
 }
@@ -133,6 +134,12 @@ DesktopBridge::DesktopBridge(flutter::BinaryMessenger* messenger, HWND window) :
       const auto status = reinterpret_cast<INT_PTR>(ShellExecuteW(window_, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
       if (status <= 32) result->Error("OPEN_URI", "Windows could not open the link"); else result->Success();
       return;
+    }
+    if (name == "clearNotifications") {
+      if (tray_added_) Shell_NotifyIconW(NIM_DELETE, &notification_);
+      tray_added_ = false;
+      notification_ = {};
+      result->Success(); return;
     }
     if (name == "notify") {
       if (!tray_added_) {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../data/safe_input.dart';
 
 enum MarkKind { fo, sor, soch }
 
@@ -146,7 +147,7 @@ class Diary {
     if (utf8.encode(raw).length > 5 * 1024 * 1024) {
       throw const FormatException('File exceeds 5 MiB');
     }
-    final root = jsonDecode(raw);
+    final root = decodeBoundedJson(raw);
     if (root is! Map<String, dynamic> || root['schemaVersion'] != 1) {
       throw const FormatException('Expected schemaVersion: 1');
     }

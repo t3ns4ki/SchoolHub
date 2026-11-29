@@ -258,9 +258,17 @@ void main() {
           ),
         ),
       );
+      final owner = LocalDatabase.personalOwner(
+        'bilimclass',
+        restarted.sourcePath,
+      );
       await restarted.disconnectBilimclass();
       expect(restarted.diary, isNull);
-      expect(restarted.isDone('personal'), isTrue);
+      expect(restarted.isDone('personal'), isFalse);
+      expect(
+        (await db.load(owner: owner))['personal']['personal']['done'],
+        isTrue,
+      );
       restarted.dispose();
     },
   );

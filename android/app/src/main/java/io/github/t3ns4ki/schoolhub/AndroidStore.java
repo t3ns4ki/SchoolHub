@@ -36,18 +36,22 @@ final class AndroidStore {
                     throw new android.database.sqlite.SQLiteException("Could not configure database timeout");
                 }
             }
+            try (Cursor secure = db.rawQuery("PRAGMA secure_delete=ON", null)) {
+                if (!secure.moveToFirst() || secure.getInt(0) != 1) throw new android.database.sqlite.SQLiteException("Could not configure private storage");
+            }
             if (operation.equals("init")) {
-                db.execSQL("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-                db.execSQL("CREATE TABLE IF NOT EXISTS personal (id TEXT PRIMARY KEY, done INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', task TEXT)");
-                db.setVersion(1);
+                initialize(db);
                 return null;
             }
             if (operation.equals("load")) {
+                db.beginTransactionNonExclusive();
+                try {
+                String owner = args.has("owner") ? args.getString("owner") : currentOwner(db);
                 JSONObject kv = new JSONObject(), personal = new JSONObject();
-                try (Cursor c = db.rawQuery("SELECT key, value FROM kv", null)) {
+                try (Cursor c = db.rawQuery("SELECT key, value FROM kv ORDER BY key", null)) {
                     while (c.moveToNext()) kv.put(c.getString(0), new JSONTokener(c.getString(1)).nextValue());
                 }
-                try (Cursor c = db.rawQuery("SELECT id, done, note, task FROM personal", null)) {
+                try (Cursor c = db.rawQuery("SELECT id, done, note, task FROM personal WHERE owner=?", new String[]{owner})) {
                     while (c.moveToNext()) {
                         JSONObject row = new JSONObject();
                         row.put("done", c.getInt(1) == 1); row.put("note", c.getString(2));
@@ -55,10 +59,14 @@ final class AndroidStore {
                         personal.put(c.getString(0), row);
                     }
                 }
-                return new JSONObject().put("kv", kv).put("personal", personal).toString();
+                String result = new JSONObject().put("kv", kv).put("personal", personal).toString();
+                db.setTransactionSuccessful();
+                return result;
+                } finally { db.endTransaction(); }
             }
             db.beginTransactionNonExclusive();
             try {
+                String owner = args.has("owner") ? args.getString("owner") : currentOwner(db);
                 switch (operation) {
                     case "snapshot":
                         db.execSQL("DELETE FROM personal WHERE task IS NULL");
@@ -72,12 +80,12 @@ final class AndroidStore {
                         break;
                     case "personal":
                         Object task = args.opt("task");
-                        db.execSQL("INSERT OR REPLACE INTO personal (id,done,note,task) VALUES (?,?,?,?)",
-                            new Object[]{args.getString("id"), args.optBoolean("done") ? 1 : 0,
+                        db.execSQL("INSERT OR REPLACE INTO personal (owner,id,done,note,task) VALUES (?,?,?,?,?)",
+                            new Object[]{owner, args.getString("id"), args.optBoolean("done") ? 1 : 0,
                                 args.optString("note", ""), task == null || task == JSONObject.NULL ? null : jsonValue(task)});
                         break;
                     case "deleteTask":
-                        db.execSQL("DELETE FROM personal WHERE id=? AND task IS NOT NULL", new Object[]{args.getString("id")});
+                        db.execSQL("DELETE FROM personal WHERE owner=? AND id=? AND task IS NOT NULL", new Object[]{owner, args.getString("id")});
                         break;
                     case "clearCache":
                         db.execSQL("DELETE FROM kv WHERE key IN ('diary','source','importedAt','sourcePath')");
@@ -90,23 +98,59 @@ final class AndroidStore {
                 }
                 db.setTransactionSuccessful();
             } finally { db.endTransaction(); }
-            if (operation.equals("clear") || operation.equals("clearCache")) {
+            if (operation.equals("clear") || operation.equals("clearCache") || operation.equals("snapshot")) {
                 try (Cursor c = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null)) { c.moveToFirst(); }
                 db.execSQL("VACUUM");
-                if (canonical.equals(new File(context.getFilesDir(), "schoolhub/schoolhub.sqlite3").getCanonicalPath())) {
+                if (!operation.equals("snapshot") && canonical.equals(new File(context.getFilesDir(), "schoolhub/schoolhub.sqlite3").getCanonicalPath())) {
                     clearImportedCopies();
                 }
             }
             return null;
         } finally { db.close(); }
     }
+    private static Object stored(SQLiteDatabase db, String key) throws Exception {
+        try (Cursor cursor = db.rawQuery("SELECT value FROM kv WHERE key=?", new String[]{key})) {
+            return cursor.moveToFirst() ? new JSONTokener(cursor.getString(0)).nextValue() : null;
+        }
+    }
+    private static String currentOwner(SQLiteDatabase db) throws Exception {
+        if (!"bilimclass".equals(stored(db, "source"))) return "local";
+        Object identity = stored(db, "sourcePath");
+        if (!(identity instanceof String) || ((String) identity).isEmpty()) throw new IllegalStateException("Invalid cached account identity");
+        String[] parts = ((String) identity).split(":", -1);
+        return "bilimclass:" + (parts.length == 3 ? parts[0] + ":" + parts[1] : identity);
+    }
+    private static void initialize(SQLiteDatabase db) throws Exception {
+        db.beginTransactionNonExclusive();
+        try {
+            if (db.getVersion() > 2) throw new IllegalStateException("A newer database version is required");
+            db.execSQL("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+            String columns = "owner TEXT NOT NULL, id TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', task TEXT, PRIMARY KEY(owner,id)";
+            boolean exists, scoped = false;
+            try (Cursor table = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='personal'", null)) { exists = table.moveToFirst(); }
+            if (!exists) db.execSQL("CREATE TABLE personal (" + columns + ")");
+            else {
+                try (Cursor info = db.rawQuery("PRAGMA table_info(personal)", null)) {
+                    while (info.moveToNext()) if ("owner".equals(info.getString(1))) scoped = true;
+                }
+                if (!scoped) {
+                    db.execSQL("CREATE TABLE personal_scoped_migration (" + columns + ")");
+                    db.execSQL("INSERT INTO personal_scoped_migration(owner,id,done,note,task) SELECT CASE WHEN task IS NULL THEN ? ELSE 'local' END,id,done,note,task FROM personal", new Object[]{currentOwner(db)});
+                    db.execSQL("DROP TABLE personal");
+                    db.execSQL("ALTER TABLE personal_scoped_migration RENAME TO personal");
+                }
+            }
+            db.setVersion(2); db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
+
     private static String jsonValue(Object value) {
         if (value == null || value == JSONObject.NULL) return "null";
         if (value instanceof String) return JSONObject.quote((String) value);
         return value.toString();
     }
 
-    private void clearImportedCopies() {
+    void clearImportedCopies() throws Exception {
         android.content.SharedPreferences documents = context.getSharedPreferences("documents", Context.MODE_PRIVATE);
         for (java.util.Map.Entry<String, ?> entry : documents.getAll().entrySet()) {
             if (entry.getKey().startsWith("uri:") && entry.getValue() instanceof String) {
@@ -116,10 +160,10 @@ final class AndroidStore {
                 } catch (Exception ignored) { }
             }
         }
-        documents.edit().clear().apply();
+        if (!documents.edit().clear().commit()) throw new java.io.IOException();
         File[] copies = new File(context.getFilesDir(), "imports").listFiles();
-        if (copies != null) for (File copy : copies) if (copy.isFile()) copy.delete();
+        if (copies != null) for (File copy : copies) if (copy.isFile() && !copy.delete()) throw new java.io.IOException();
         File[] images = new File(context.getCacheDir(), "selected-images").listFiles();
-        if (images != null) for (File image : images) if (image.isFile()) image.delete();
+        if (images != null) for (File image : images) if (image.isFile() && !image.delete()) throw new java.io.IOException();
     }
 }
