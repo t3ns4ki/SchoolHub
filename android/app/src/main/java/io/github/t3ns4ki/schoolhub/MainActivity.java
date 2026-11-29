@@ -122,7 +122,9 @@ public class MainActivity extends FlutterActivity {
                     File file = new File(text(call, "path")).getCanonicalFile();
                     File imports = new File(getFilesDir(), "imports").getCanonicalFile();
                     File images = new File(getCacheDir(), "selected-images").getCanonicalFile();
-                    if (!file.getParentFile().equals(imports) && !file.getParentFile().equals(images)) throw new SecurityException();
+                    // Only picker-owned copies are disposable. Original files
+                    // and synthetic diagnostic inputs must remain untouched.
+                    if (file.getParentFile() == null || (!file.getParentFile().equals(imports) && !file.getParentFile().equals(images))) return null;
                     if (file.getParentFile().equals(imports) && file.getName().equals(documents().getString("active", ""))) return null;
                     removeImport(file); return null;
                 }); break;
