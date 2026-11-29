@@ -15,7 +15,12 @@ flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//25.
 "$project_dir/scripts/prepare-flatpak.sh"
 mkdir -p "$output_dir"
 cd "$project_dir"
-"${builder[@]}" --user --force-clean --disable-rofiles-fuse --repo=flatpak/repo flatpak/build flatpak/io.github.t3ns4ki.SchoolHub.json
+if ! "${builder[@]}" --user --force-clean --disable-rofiles-fuse --repo=flatpak/repo flatpak/build flatpak/io.github.t3ns4ki.SchoolHub.json; then
+  # Only packaging metadata reports, never user directories or application data.
+  find flatpak/build .flatpak-builder -type f -name '*issues*.yaml' -exec cat -- {} + 2>/dev/null || true
+  find flatpak/build .flatpak-builder -type f -name '*issues*.json' -exec cat -- {} + 2>/dev/null || true
+  exit 1
+fi
 flatpak build-bundle flatpak/repo "$output_dir/SchoolHub-x86_64.flatpak" io.github.t3ns4ki.SchoolHub --arch=x86_64 --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
 cd "$output_dir"
 sha256sum SchoolHub-x86_64.flatpak > SchoolHub-x86_64.flatpak.sha256
