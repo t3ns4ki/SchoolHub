@@ -4,6 +4,33 @@ Set-StrictMode -Version Latest
 $project = Split-Path -Parent $PSScriptRoot
 Push-Location $project
 try {
+    $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('SchoolHub Clean ' + [Guid]::NewGuid())
+    New-Item $testRoot -ItemType Directory -Force | Out-Null
+    $nsisRoot = Join-Path $testRoot 'nsis'
+    $nsisZip = Join-Path $testRoot 'nsis.zip'
+    $nsisDownloaded = $false
+    foreach ($downloadUrl in @(
+        'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip',
+        'https://netix.dl.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip',
+        'https://phoenixnap.dl.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip',
+        'https://distfiles.macports.org/nsis/nsis-3.12.zip'
+    )) {
+        try {
+            & curl.exe --fail --location --retry 1 --connect-timeout 20 --max-time 90 --output $nsisZip $downloadUrl
+            if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+            Write-Host "NSIS response: $((Get-Item $nsisZip).Length) bytes; SHA-256 $((Get-FileHash $nsisZip -Algorithm SHA256).Hash)"
+            if ((Get-FileHash $nsisZip -Algorithm SHA256).Hash.ToLowerInvariant() -eq '56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f') {
+                $nsisDownloaded = $true
+                break
+            }
+            Write-Host 'Rejected NSIS mirror response: checksum mismatch'
+        } catch {
+            Write-Host "NSIS mirror unavailable: $($_.Exception.Message)"
+        }
+    }
+    if (-not $nsisDownloaded) { throw 'No NSIS mirror returned the verified archive' }
+    Expand-Archive $nsisZip $nsisRoot
+    $compiler = Join-Path $nsisRoot 'nsis-3.12/makensis.exe'
     $flutter = (Get-Command flutter -ErrorAction Stop).Source
     if ((& $flutter --version --machine | ConvertFrom-Json).frameworkVersion -ne '3.50.1') { throw 'Flutter 3.50.1 is required' }
     & $flutter config --enable-windows-desktop
@@ -38,7 +65,6 @@ try {
     New-Item dist -ItemType Directory -Force | Out-Null
     Copy-Item LICENSE "$bundle/LICENSE.txt" -Force
     Copy-Item windows/vendor/README.md "$bundle/SQLite.txt" -Force
-    $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('SchoolHub Clean ' + [Guid]::NewGuid())
     $working = Join-Path $testRoot 'Read Only Working Directory'
     New-Item $working -ItemType Directory -Force | Out-Null
     $report = Join-Path $testRoot 'startup.json'
@@ -64,28 +90,6 @@ try {
         & icacls $working /remove:d $env:USERNAME | Out-Null
     }
     Compress-Archive -Path "$bundle/*" -DestinationPath "dist/SchoolHub-$version-windows-x64.zip" -Force
-    $nsisRoot = Join-Path $testRoot 'nsis'
-    $nsisZip = Join-Path $testRoot 'nsis.zip'
-    $nsisDownloaded = $false
-    foreach ($downloadUrl in @(
-        'https://downloads.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip',
-        'https://netix.dl.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip',
-        'https://phoenixnap.dl.sourceforge.net/project/nsis/NSIS%203/3.12/nsis-3.12.zip'
-    )) {
-        try {
-            Invoke-WebRequest $downloadUrl -OutFile $nsisZip -TimeoutSec 90
-            if ((Get-FileHash $nsisZip -Algorithm SHA256).Hash.ToLowerInvariant() -eq '56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f') {
-                $nsisDownloaded = $true
-                break
-            }
-            Write-Host 'Rejected NSIS mirror response: checksum mismatch'
-        } catch {
-            Write-Host "NSIS mirror unavailable: $($_.Exception.Message)"
-        }
-    }
-    if (-not $nsisDownloaded) { throw 'No NSIS mirror returned the verified archive' }
-    Expand-Archive $nsisZip $nsisRoot
-    $compiler = Join-Path $nsisRoot 'nsis-3.12/makensis.exe'
     $setup = Join-Path $project "dist/SchoolHub-Setup-$version-windows-x64.exe"
     & $compiler "/DAPP_VERSION=$version" "/DPRODUCT_VERSION=$version.$buildNumber" "/DOUTPUT_FILE=$setup" "/DBUNDLE_DIR=$bundle" "/DICON_FILE=$project/windows/runner/resources/app_icon.ico" scripts/windows-installer.nsi
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
