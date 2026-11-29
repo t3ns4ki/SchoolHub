@@ -73,35 +73,38 @@ void main() {
       }
     },
   );
-  test('export refuses a symlink without overwriting its target', () async {
-    if (Platform.isWindows) {
-      return; // Windows symlink creation needs separate OS privileges.
-    }
-    final root = await Directory.systemTemp.createTemp(
-      'schoolhub-export-security-',
-    );
-    addTearDown(() => root.delete(recursive: true));
-    final target = File('${root.path}/protected.txt');
-    await target.writeAsString('sentinel');
-    final link = Link('${root.path}/export.json');
-    await link.create(target.path);
-    await expectLater(
-      Desktop.writeText(link.path, 'fake-export'),
-      throwsA(isA<FileSystemException>()),
-    );
-    expect(await target.readAsString(), 'sentinel');
-    final normal = File('${root.path}/normal.json');
-    await normal.writeAsString('old');
-    await Desktop.writeText(normal.path, 'new');
-    expect(await normal.readAsString(), 'new');
-    expect(
-      (await root.list().toList()).where(
-        (p) => p.path.contains('.schoolhub-export-'),
-      ),
-      isEmpty,
-    );
-    if (Platform.isLinux) expect((await normal.stat()).mode & 0x1ff, 0x180);
-  });
+  test(
+    'export refuses a symlink without overwriting its target',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'schoolhub-export-security-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final target = File('${root.path}/protected.txt');
+      await target.writeAsString('sentinel');
+      final link = Link('${root.path}/export.json');
+      await link.create(target.path);
+      await expectLater(
+        Desktop.writeText(link.path, 'fake-export'),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await target.readAsString(), 'sentinel');
+      final normal = File('${root.path}/normal.json');
+      await normal.writeAsString('old');
+      await Desktop.writeText(normal.path, 'new');
+      expect(await normal.readAsString(), 'new');
+      expect(
+        (await root.list().toList()).where(
+          (p) => p.path.contains('.schoolhub-export-'),
+        ),
+        isEmpty,
+      );
+      if (Platform.isLinux) expect((await normal.stat()).mode & 0x1ff, 0x180);
+    },
+    skip: Platform.isWindows
+        ? 'Symlink creation needs extra Windows privileges; this test runs on Linux.'
+        : false,
+  );
   test('429 cooldown survives disposal of a failed candidate client', () async {
     var requests = 0;
     final s = AppStore(
