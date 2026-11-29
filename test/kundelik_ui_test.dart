@@ -12,7 +12,7 @@ import 'package:schoolhub/main.dart';
 
 class KundelikLoginStore extends AppStore {
   KundelikLoginStore() : super(const LocalDatabase('/unused'));
-  bool reject = true, cancelled = false;
+  bool reject = true, cancelled = false, refreshed = false;
   SavedBilimclassLogin? saved;
   @override
   Future<SavedBilimclassLogin?> savedKundelikLogin() async => saved;
@@ -23,6 +23,10 @@ class KundelikLoginStore extends AppStore {
 
   @override
   bool get kundelikConnected => source == 'kundelik';
+  @override
+  Future<void> refresh() async {
+    refreshed = true;
+  }
   @override
   Future<void> connectKundelik(String login, String password) async {
     if (reject) throw const KundelikFailure('kundelikBadLogin');
@@ -120,6 +124,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: page);
       }
+      expect(store.accountConnected, isFalse);
+      await tester.tap(find.byTooltip(store.t('refresh')));
+      await tester.pumpAndSettle();
+      expect(store.refreshed, isTrue);
+      expect(find.byType(AlertDialog), findsNothing);
     });
   }
 }

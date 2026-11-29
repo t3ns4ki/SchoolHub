@@ -290,13 +290,7 @@ class _AppShellState extends State<AppShell> {
                                         )
                                       : IconButton(
                                           tooltip: s.t('refresh'),
-                                          onPressed: () =>
-                                              s.onlineSource &&
-                                                  !s.accountConnected
-                                              ? (s.source == 'kundelik'
-                                                    ? connectKundelik()
-                                                    : connect())
-                                              : action(s.refresh),
+                                          onPressed: () => action(s.refresh),
                                           icon: const Icon(Icons.sync),
                                         ),
                                   const Padding(
