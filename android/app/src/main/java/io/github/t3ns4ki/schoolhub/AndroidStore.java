@@ -152,12 +152,19 @@ final class AndroidStore {
 
     void clearImportedCopies() throws Exception {
         android.content.SharedPreferences documents = context.getSharedPreferences("documents", Context.MODE_PRIVATE);
-        for (java.util.Map.Entry<String, ?> entry : documents.getAll().entrySet()) {
-            if (entry.getKey().startsWith("uri:") && entry.getValue() instanceof String) {
-                try {
-                    context.getContentResolver().releasePersistableUriPermission(
-                        android.net.Uri.parse((String) entry.getValue()), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                } catch (Exception ignored) { }
+        // Include grants orphaned by a crash between taking permission and
+        // recording the URI. This app persists grants only for owned imports.
+        for (android.content.UriPermission grant : context.getContentResolver().getPersistedUriPermissions()) {
+            int flags = (grant.isReadPermission() ? android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
+                | (grant.isWritePermission() ? android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+            if (flags == 0) continue;
+            try { context.getContentResolver().releasePersistableUriPermission(grant.getUri(), flags); }
+            catch (SecurityException error) {
+                boolean retained = false;
+                for (android.content.UriPermission remaining : context.getContentResolver().getPersistedUriPermissions()) {
+                    if (remaining.getUri().equals(grant.getUri())) retained = true;
+                }
+                if (retained) throw error;
             }
         }
         if (!documents.edit().clear().commit()) throw new java.io.IOException();
