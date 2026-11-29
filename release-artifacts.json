@@ -1,27 +1,90 @@
 {
-  "version": "0.2.1+9",
-  "sourceCommit": "16c563dc4cc57b06b1cab10b51d3ab19de5aa134",
-  "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46240485070",
+  "version": "0.2.2+10",
+  "sourceCommit": "c960b3237bf18dd2727e94615c781fb039704568",
+  "platformChecks": [
+    {
+      "platform": "Android API 24",
+      "conclusion": "success",
+      "sourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386",
+      "jobId": 141328318188,
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46257142448/job/141328318188"
+    },
+    {
+      "platform": "Android API 35",
+      "conclusion": "success",
+      "sourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386",
+      "jobId": 141328318273,
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46257142448/job/141328318273"
+    },
+    {
+      "platform": "Windows",
+      "conclusion": "success",
+      "sourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386",
+      "jobId": 141328318224,
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46257142448/job/141328318224"
+    },
+    {
+      "platform": "Linux / Flatpak",
+      "conclusion": "success",
+      "sourceCommit": "c960b3237bf18dd2727e94615c781fb039704568",
+      "jobId": 141331007455,
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46258016124/job/141331007455"
+    }
+  ],
+  "workflowRuns": [
+    {
+      "url": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46257142448",
+      "overallConclusion": "failure",
+      "headSha": "d06d8bf56db49f5ef526eb2406893f751db99386",
+      "failureReason": "Linux Flatpak AppStream packaging failed; fixed by explicit SVG loader dependency in the later run. Android and Windows jobs succeeded."
+    },
+    {
+      "url": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46258016124",
+      "overallConclusion": "failure",
+      "headSha": "c960b3237bf18dd2727e94615c781fb039704568",
+      "failureReason": "Android dependency download was rate limited by Maven Central (HTTP 429). Linux and Windows jobs succeeded. Android compiled inputs are identical to the earlier tested build."
+    }
+  ],
+  "identicalApplicationInputTreeSha256": "dbb543a0ea36f34937a6e6054cd12861b96a6fa186a78423510faad34b233169",
+  "verificationNote": "Android and Windows artifacts use the successfully tested d06 source. Only Linux packaging and CI dependencies changed afterward; compiled inputs and tests are identical. The later Android rerun failed downloading dependencies (Maven Central HTTP 429), not application tests.",
   "files": [
     {
       "file": "SchoolHub-x86_64.flatpak",
-      "bytes": 10371768,
-      "sha256": "8d0439e2ccccdbc312c2744825069117a30be95c973410a8eac85a9ba38d962b"
+      "bytes": 10390768,
+      "sha256": "36c77e5c8f9319158f69aa2fff8edf55ac1cac7de9a91f5e5abdfa0b26dd8a69",
+      "buildSourceCommit": "c960b3237bf18dd2727e94615c781fb039704568"
     },
     {
-      "file": "SchoolHub-Setup-0.2.1-windows-x64.exe",
-      "bytes": 12222408,
-      "sha256": "0be5622d8d39eba5c3b215cb9f8a096ad5d5a80c447af7d07975408ce100e5d2"
+      "file": "SchoolHub-Setup-0.2.2-windows-x64.exe",
+      "bytes": 12247171,
+      "sha256": "cb8202477881e01cf3ce012928b86e29ab92ed9402df5fb785b8058a2c87684c",
+      "buildSourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386"
     },
     {
-      "file": "SchoolHub-0.2.1-windows-x64.zip",
-      "bytes": 16367308,
-      "sha256": "8e77f283dcfd73d789cc77e8a45b10519288d3c1ba8a68ac77174b9be21853be"
+      "file": "SchoolHub-0.2.2-windows-x64.zip",
+      "bytes": 16396592,
+      "sha256": "45e1a2d7331c3b79ca1ecb5ddde2e3d8d351f7fe034e834ba6a8f4f85b4d00d8",
+      "buildSourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386"
     },
     {
-      "file": "SchoolHub-0.2.1-android.apk",
-      "bytes": 59140465,
-      "sha256": "99535ea82bd09bb0cbb9f443fa9db6e5feba82f3b465453e85da5d2ae9c21deb"
+      "file": "SchoolHub-0.2.2-android.apk",
+      "bytes": 59386225,
+      "sha256": "1b0f09e05c445043ed4791acc0bc695ec129f1b8b209a960982112ab73549908",
+      "buildSourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386"
     }
+  ],
+  "identicalApplicationInputPaths": [
+    "lib",
+    "android",
+    "windows",
+    "linux",
+    "assets",
+    "pubspec.yaml",
+    "pubspec.lock",
+    "test",
+    "analysis_options.yaml",
+    "scripts/build-windows.ps1",
+    "scripts/windows-installer.nsi",
+    "Build-Windows.cmd"
   ]
 }
