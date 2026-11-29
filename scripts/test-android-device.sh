@@ -6,9 +6,13 @@ app=io.github.t3ns4ki.schoolhub.debug
 report=cache/self-test/report.json
 mkdir -p dist/device
 adb -s "$serial" wait-for-device
-adb -s "$serial" install -r build/app/outputs/apk/debug/app-debug.apk
-adb -s "$serial" install -r build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s "$serial" shell am instrument -w "$app.test/io.github.t3ns4ki.schoolhub.PlatformChecks" | tee dist/device/native.txt
+signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+app_cert=$("$signer" verify --print-certs build/app/outputs/apk/debug/app-debug.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+test_cert=$("$signer" verify --print-certs build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+test -n "$app_cert" && test "$app_cert" = "$test_cert"
+timeout 120 adb -s "$serial" install -r build/app/outputs/apk/debug/app-debug.apk
+timeout 120 adb -s "$serial" install -r build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+timeout 120 adb -s "$serial" shell am instrument -w "$app.test/io.github.t3ns4ki.schoolhub.PlatformChecks" | tee dist/device/native.txt
 grep -q 'SchoolHub Android SQLite and Keystore checks passed' dist/device/native.txt
 # Disposable debug package in the CI emulator, never a release/user profile.
 adb -s "$serial" shell pm clear "$app"
@@ -37,3 +41,7 @@ test -s dist/device/pid.txt
 adb -s "$serial" shell uiautomator dump /sdcard/schoolhub-test-window.xml >/dev/null
 adb -s "$serial" pull /sdcard/schoolhub-test-window.xml dist/device/window.xml
 if grep -q 'could not open local data' dist/device/window.xml; then echo 'Startup error visible'; exit 1; fi
+
+# Test the actual AOT release on the same fresh remote device. Its temporary CI
+# signature is separate from the unsigned artifact later signed by the maintainer.
+python3 scripts/test-android-release.py "$serial" "$SCHOOLHUB_RELEASE_SMOKE_APK"

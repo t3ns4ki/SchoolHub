@@ -25,10 +25,14 @@ try {
     $bundle = Join-Path $project 'build/windows/x64/runner/Release'
     $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
     $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    $runtime = Get-ChildItem "$vs/VC/Redist/MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+    $runtimeRoot = Join-Path $vs 'VC/Redist/MSVC'
     foreach ($name in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
-        $source = Get-ChildItem $runtime.FullName -Filter $name -Recurse | Where-Object { $_.FullName -match '[\\/]x64[\\/]' } | Select-Object -First 1
+        $source = Get-ChildItem $runtimeRoot -Filter $name -Recurse -File |
+            Where-Object { $_.FullName -match '[\\/]x64[\\/]' -and $_.FullName -notmatch 'onecore|debug_nonredist' } |
+            Sort-Object { [version]::new($_.VersionInfo.FileMajorPart, $_.VersionInfo.FileMinorPart, $_.VersionInfo.FileBuildPart, $_.VersionInfo.FilePrivatePart) } -Descending |
+            Select-Object -First 1
         if (-not $source) { throw "Missing x64 VC runtime: $name" }
+        Write-Host "Bundling $name ($($source.VersionInfo.FileVersion))"
         Copy-Item $source.FullName (Join-Path $bundle $name) -Force
     }
     New-Item dist -ItemType Directory -Force | Out-Null

@@ -38,6 +38,14 @@ android {
     }
 
     signingConfigs {
+        getByName("debug") {
+            System.getenv("SCHOOLHUB_ANDROID_DEBUG_KEYSTORE")?.let { path ->
+                storeFile = file(path)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         create("schoolhub") {
             val path = releaseProperties.getProperty("storeFile")
             if (path != null) {
@@ -50,7 +58,10 @@ android {
     }
 
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
+        }
 
         release {
             // CI can build an explicitly unsigned release. Signing stays local.
