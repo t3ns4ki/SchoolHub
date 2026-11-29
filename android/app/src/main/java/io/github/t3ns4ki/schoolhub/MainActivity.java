@@ -114,6 +114,8 @@ public class MainActivity extends FlutterActivity {
                     if (uri == null) throw new java.io.IOException();
                     copy(Uri.parse(uri), file, 5 * 1024 * 1024, operation); return null;
                 }); break;
+            case "sameDocument":
+                io(result, "FILE_ACCESS", "Could not identify the selected document", () -> AndroidStore.sameDocument(this, text(call,"first"), text(call,"second"))); break;
             case "discardDocuments":
                 documentJobs.cancelActive();
                 io(result, "FILE_ACCESS", "Could not clear imported documents", () -> { new AndroidStore(this).clearImportedCopies(); return null; }); break;
@@ -131,7 +133,8 @@ public class MainActivity extends FlutterActivity {
             case "activateDocument":
                 io(result, "FILE_ACCESS", "Could not retain the selected document", () -> {
                     File file = importFile(text(call, "path"));
-                    documents().edit().putString("active", file.getName()).apply(); pruneImports(file); return null;
+                    if (!documents().edit().putString("active", file.getName()).commit()) throw new java.io.IOException();
+                    pruneImports(file); return null;
                 }); break;
             case "writeDocument":
                 documentIo(result, "FILE_WRITE", operation -> {

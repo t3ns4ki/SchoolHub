@@ -401,7 +401,6 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       (await db.load(owner: 'local'))['personal'] as Map,
     )..removeWhere((_, v) => v['task'] == null);
     await _clearNotifications();
-    await Desktop.discardDocuments();
     await db.snapshot({
       'diary': parsed.toJson(),
       'source': 'demo',
@@ -415,6 +414,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     importedAt = null;
     personal = localPersonal;
     notifyListeners();
+    await Desktop.discardDocuments();
   }
 
   Future<void> importFile(String path) async {
@@ -449,12 +449,13 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     final now = DateTime.now();
     // Personal completion is only retained when refreshing the exact same source.
     if (source == 'manual' &&
-        path == sourcePath &&
+        await Desktop.sameDocument(path, sourcePath) &&
         diary?.name == parsed.name &&
         diary?.school == parsed.school &&
         diary?.group == parsed.group) {
       await db.put({
         'diary': parsed.toJson(),
+        'sourcePath': path,
         'importedAt': now.toIso8601String(),
       });
     } else {
@@ -641,7 +642,6 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
             await db.put(values);
           } else {
             await _clearNotifications();
-            await Desktop.discardDocuments();
             await db.snapshot(values);
           }
         },
@@ -659,9 +659,10 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       importedAt = now;
       syncError = null;
       _lastRefreshAttempt = now;
+      await Desktop.discardDocuments();
     } catch (error) {
       _recordProviderFailure(error);
-      candidate.close();
+      if (_bilimclass != candidate) candidate.close();
       rethrow;
     } finally {
       _committingLogin = false;

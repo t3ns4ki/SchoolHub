@@ -68,6 +68,19 @@ public final class PlatformChecks extends Instrumentation {
             check(new JSONObject(store.run(path,"load","{}")).getJSONObject("personal").has("school-note"), "Legacy school notes bind cached identity");
             check(!new JSONObject(store.run(path,"load","{}")).getJSONObject("personal").has("old-task"), "Legacy task owner is never guessed");
             check(new JSONObject(store.run(path,"load","{\"owner\":\"local\"}")).getJSONObject("personal").has("old-task"), "Legacy tasks preserved in local workspace");
+            // Two private staging copies of the same SAF document preserve
+            // refresh identity without overwriting the active copy pre-validation.
+            File imports = new File(context.getFilesDir(), "imports"); imports.mkdirs();
+            File copyA = new File(imports, "synthetic-a.json"), copyB = new File(imports, "synthetic-b.json");
+            android.content.SharedPreferences docs = context.getSharedPreferences("documents", Context.MODE_PRIVATE);
+            docs.edit().putString("uri:"+copyA.getName(), "content://synthetic/same").putString("uri:"+copyB.getName(), "content://synthetic/same").commit();
+            check(AndroidStore.sameDocument(context,copyA.getPath(),copyB.getPath()), "SAF refresh identity survives private staging");
+            docs.edit().putString("uri:"+copyB.getName(), "content://synthetic/other").commit();
+            check(!AndroidStore.sameDocument(context,copyA.getPath(),copyB.getPath()), "Different SAF sources stay distinct");
+            boolean outsideDocument = false;
+            try { AndroidStore.sameDocument(context,copyA.getPath(),"/sdcard/unowned.json"); } catch (SecurityException expected) { outsideDocument=true; }
+            check(outsideDocument,"Document identity checks private paths");
+            new AndroidStore(context).clearImportedCopies();
             boolean rejected = false;
             try { store.run("/sdcard/schoolhub.sqlite3", "init", "{}"); } catch (SecurityException expected) { rejected = true; }
             check(rejected, "Private storage boundary");

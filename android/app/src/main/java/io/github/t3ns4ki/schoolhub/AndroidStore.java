@@ -150,6 +150,15 @@ final class AndroidStore {
         return value.toString();
     }
 
+    static boolean sameDocument(Context context, String first, String second) throws Exception {
+        File imports = new File(context.getFilesDir(), "imports").getCanonicalFile();
+        File a = new File(first).getCanonicalFile(), b = new File(second).getCanonicalFile();
+        if (!imports.equals(a.getParentFile()) || !imports.equals(b.getParentFile())) throw new SecurityException();
+        android.content.SharedPreferences documents = context.getSharedPreferences("documents", Context.MODE_PRIVATE);
+        String uri = documents.getString("uri:" + a.getName(), null);
+        return uri != null && uri.equals(documents.getString("uri:" + b.getName(), null));
+    }
+
     void clearImportedCopies() throws Exception {
         android.content.SharedPreferences documents = context.getSharedPreferences("documents", Context.MODE_PRIVATE);
         // Include grants orphaned by a crash between taking permission and

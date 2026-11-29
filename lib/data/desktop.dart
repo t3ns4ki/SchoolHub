@@ -29,6 +29,16 @@ class Desktop {
     }
   }
 
+  static Future<bool> sameDocument(String first, String second) async {
+    if (first == second) return true;
+    if (!Platform.isAndroid) return false;
+    return await channel.invokeMethod<bool>('sameDocument', {
+          'first': first,
+          'second': second,
+        }) ==
+        true;
+  }
+
   static Future<void> discardSelection(String path) async {
     if (Platform.isAndroid) {
       await channel.invokeMethod('discardSelection', {'path': path});
