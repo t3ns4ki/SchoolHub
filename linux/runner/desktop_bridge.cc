@@ -152,7 +152,7 @@ void method(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     if (std::strcmp(name, "secretWrite") == 0) {
       const char* token = string_arg(call, "token");
       if (std::strlen(token) == 0 || std::strlen(token) > 16384) { failure(call, "TOKEN", "Invalid token"); return; }
-      secret_password_store(token_schema(), SECRET_COLLECTION_DEFAULT, "SchoolHub access token", token, nullptr, secret_complete, g_object_ref(call), "application", kAppId, nullptr);
+      secret_password_store(token_schema(), SECRET_COLLECTION_DEFAULT, "SchoolHub BilimClass sign-in", token, nullptr, secret_complete, g_object_ref(call), "application", kAppId, nullptr);
     } else if (std::strcmp(name, "secretRead") == 0) { secret_password_lookup(token_schema(), nullptr, secret_complete, g_object_ref(call), "application", kAppId, nullptr); }
     else if (std::strcmp(name, "secretClear") == 0) { secret_password_clear(token_schema(), nullptr, secret_complete, g_object_ref(call), "application", kAppId, nullptr); }
     else { fl_method_call_respond_not_implemented(call, nullptr); }

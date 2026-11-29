@@ -477,7 +477,7 @@ class SettingsPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'SchoolHub 0.2.1',
+                'SchoolHub 0.2.2',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
@@ -497,7 +497,7 @@ class SettingsPage extends StatelessWidget {
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'SchoolHub',
-                  applicationVersion: '0.2.1',
+                  applicationVersion: '0.2.2',
                   applicationLegalese: '© 2026 t3ns4ki · GPL-3.0-only',
                 ),
                 child: Text(s.t('licenses')),

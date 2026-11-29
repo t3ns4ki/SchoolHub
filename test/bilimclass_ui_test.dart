@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:schoolhub/core/store.dart';
 import 'package:schoolhub/core/models.dart';
 import 'package:schoolhub/data/bilimclass.dart';
+import 'package:schoolhub/data/bilimclass_login_vault.dart';
 import 'package:schoolhub/data/database.dart';
 import 'package:schoolhub/main.dart';
 
@@ -18,6 +19,14 @@ class LoginStore extends AppStore {
   bool reject = true, cancelled = false;
   Completer<void>? pending;
   String? submittedLogin, submittedPassword;
+  SavedBilimclassLogin? saved;
+  @override
+  Future<SavedBilimclassLogin?> savedBilimclassLogin() async => saved;
+  @override
+  Future<void> forgetSavedBilimclassLogin() async {
+    saved = null;
+  }
+
   void replaceDiary(Diary diary) {
     this.diary = diary;
     source = 'bilimclass';
@@ -107,7 +116,12 @@ void main() {
         final store = LoginStore()
           ..design = design
           ..animations = false
-          ..language = 'en';
+          ..language = 'en'
+          ..saved = const SavedBilimclassLogin(
+            'saved-student',
+            'saved-password',
+            'saved-account',
+          );
         addTearDown(store.dispose);
         final boundary = GlobalKey();
         await tester.pumpWidget(
@@ -144,6 +158,25 @@ void main() {
               .obscureText,
           isTrue,
         );
+        expect(
+          tester.widget<TextFormField>(login).controller!.text,
+          'saved-student',
+        );
+        expect(
+          tester.widget<TextFormField>(password).controller!.text,
+          'saved-password',
+        );
+        final forget = find.byKey(const ValueKey('bilim-forget-saved'));
+        await tester.ensureVisible(forget);
+        await tester.tap(forget);
+        await tester.pumpAndSettle();
+        expect(store.saved, isNull);
+        expect(
+          tester.widget<TextFormField>(password).controller!.text,
+          isEmpty,
+        );
+        expect(tester.widget<TextFormField>(login).controller!.text, isEmpty);
+        expect(forget, findsNothing);
         await tester.enterText(login, 'local-student');
         await tester.enterText(password, 'local-only-password');
         await tester.tap(find.byKey(const ValueKey('bilim-submit')));

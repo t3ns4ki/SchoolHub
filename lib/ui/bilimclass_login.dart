@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../core/store.dart';
 
 Future<void> showBilimclassLogin(BuildContext context, AppStore store) =>
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _BilimclassLogin(store: store),
+      builder: (_) => ListenableBuilder(
+        listenable: store,
+        builder: (_, _) => _BilimclassLogin(store: store),
+      ),
     );
 
 class _BilimclassLogin extends StatefulWidget {
@@ -18,11 +22,51 @@ class _BilimclassLogin extends StatefulWidget {
 class _BilimclassLoginState extends State<_BilimclassLogin> {
   final login = TextEditingController(), password = TextEditingController();
   final form = GlobalKey<FormState>();
-  bool working = false, visible = false;
+  bool working = false, visible = false, loadingSaved = true, hasSaved = false;
   String? error;
   AppStore get s => widget.store;
+  @override
+  void initState() {
+    super.initState();
+    loadSaved();
+  }
+
+  Future<void> loadSaved() async {
+    try {
+      final saved = await s.savedBilimclassLogin();
+      if (mounted && saved != null) {
+        login.text = saved.login;
+        password.text = saved.password;
+        hasSaved = true;
+      }
+    } catch (_) {
+      // Manual input remains available. Saving will report a locked OS vault.
+    } finally {
+      if (mounted) setState(() => loadingSaved = false);
+    }
+  }
+
+  Future<void> forgetSaved() async {
+    setState(() {
+      working = true;
+      error = null;
+    });
+    try {
+      await s.forgetSavedBilimclassLogin();
+      if (mounted) {
+        login.clear();
+        password.clear();
+        setState(() => hasSaved = false);
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = s.errorText(e));
+    } finally {
+      if (mounted) setState(() => working = false);
+    }
+  }
+
   Future<void> submit() async {
-    if (working || !form.currentState!.validate()) return;
+    if (working || loadingSaved || !form.currentState!.validate()) return;
     setState(() {
       working = true;
       error = null;
@@ -66,7 +110,7 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
                 TextFormField(
                   key: const ValueKey('bilim-login'),
                   controller: login,
-                  enabled: !working,
+                  enabled: !working && !loadingSaved,
                   autofocus: true,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -80,7 +124,7 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
                 TextFormField(
                   key: const ValueKey('bilim-password'),
                   controller: password,
-                  enabled: !working,
+                  enabled: !working && !loadingSaved,
                   obscureText: !visible,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -105,6 +149,14 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
                   validator: (v) =>
                       v == null || v.isEmpty ? s.t('bilimBadLogin') : null,
                 ),
+                if (hasSaved) ...[
+                  const SizedBox(height: 12),
+                  TextButton(
+                    key: const ValueKey('bilim-forget-saved'),
+                    onPressed: working || loadingSaved ? null : forgetSaved,
+                    child: Text(s.t('bilimForgetSaved')),
+                  ),
+                ],
                 if (error != null) ...[
                   const SizedBox(height: 16),
                   Text(
@@ -115,7 +167,7 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
                     ),
                   ),
                 ],
-                if (working) ...[
+                if (working || loadingSaved) ...[
                   const SizedBox(height: 20),
                   const LinearProgressIndicator(),
                 ],
@@ -126,15 +178,17 @@ class _BilimclassLoginState extends State<_BilimclassLogin> {
       ),
       actions: [
         TextButton(
-          onPressed: () {
-            s.cancelBilimclassLogin();
-            Navigator.of(context).pop();
-          },
+          onPressed: !s.canCancelBilimclassLogin
+              ? null
+              : () {
+                  s.cancelBilimclassLogin();
+                  Navigator.of(context).pop();
+                },
           child: Text(s.t('cancel')),
         ),
         FilledButton(
           key: const ValueKey('bilim-submit'),
-          onPressed: working ? null : submit,
+          onPressed: working || loadingSaved ? null : submit,
           child: Text(s.t('bilimSignIn')),
         ),
       ],

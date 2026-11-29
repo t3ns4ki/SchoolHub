@@ -59,15 +59,30 @@ const _text = <String, List<String>>{
   ],
   'bilimHidePassword': ['Скрыть пароль', 'Құпиясөзді жасыру', 'Hide password'],
   'bilimLoginHint': [
-    'Вход в свой аккаунт ученика. Логин и пароль отправляются напрямую в BilimClass. Пароль не сохраняется; после перезапуска потребуется войти снова. Загруженный дневник доступен офлайн.',
-    'Өзіңіздің оқушы аккаунтыңызға кіріңіз. Логин мен құпиясөз тікелей BilimClass жүйесіне жіберіледі. Құпиясөз сақталмайды; қайта іске қосқаннан кейін қайта кіру керек. Жүктелген күнделік офлайн қолжетімді.',
-    'Use your own student account. Credentials go directly to BilimClass. Your password is not saved; sign in again after restarting. The downloaded diary stays available offline.',
+    'Логин и пароль сохраняются в защищённом хранилище этого устройства. Для входа они отправляются напрямую в BilimClass. После перезапуска нажми «Обновить» — повторный вход выполнится автоматически. Дневник доступен офлайн.',
+    'Логин мен құпиясөз осы құрылғының қорғалған қоймасында сақталады. Кіру үшін олар тікелей BilimClass жүйесіне жіберіледі. Қайта іске қосқаннан кейін «Жаңарту» түймесін басыңыз — кіру автоматты түрде орындалады. Күнделік офлайн қолжетімді.',
+    'Your login and password are saved in this device’s secure storage. They are sent directly to BilimClass to sign in. After restarting, press Refresh to sign in automatically. Your diary stays available offline.',
+  ],
+  'bilimForgetSaved': [
+    'Забыть сохранённый вход',
+    'Сақталған кіру деректерін өшіру',
+    'Forget saved sign-in',
+  ],
+  'bilimSecureStorage': [
+    'Не удалось открыть защищённое хранилище устройства. Разблокируй системную связку ключей и повтори. Пароль не будет сохранён открытым текстом.',
+    'Құрылғының қорғалған қоймасын ашу мүмкін болмады. Жүйелік кілттер қоймасын құлыптан шығарып, қайталаңыз. Құпиясөз ашық мәтінде сақталмайды.',
+    'Could not access this device’s secure storage. Unlock the system keyring and try again. The password will not be saved as plain text.',
+  ],
+  'bilimAccountChanged': [
+    'Аккаунт или учебный год изменился. Войди вручную, чтобы подтвердить обновление дневника.',
+    'Аккаунт немесе оқу жылы өзгерді. Күнделікті жаңартуды растау үшін қолмен кіріңіз.',
+    'The account or school year has changed. Sign in manually to confirm the diary update.',
   ],
   'bilimConnected': ['Вход выполнен', 'Кіру орындалды', 'Signed in'],
   'bilimCached': [
-    'Сохранённый дневник. Войди для обновления.',
-    'Сақталған күнделік. Жаңарту үшін кіріңіз.',
-    'Cached diary. Sign in to refresh.',
+    'Дневник доступен офлайн. Нажми «Обновить» для повторного подключения.',
+    'Күнделік офлайн қолжетімді. Қайта қосылу үшін «Жаңарту» түймесін басыңыз.',
+    'Offline diary. Press Refresh to reconnect.',
   ],
   'bilimDisconnect': [
     'Выйти и удалить школьный кеш',
@@ -75,9 +90,9 @@ const _text = <String, List<String>>{
     'Sign out and remove school cache',
   ],
   'bilimDisconnectHint': [
-    'Личные задания и настройки сохранятся.',
-    'Жеке тапсырмалар мен баптаулар сақталады.',
-    'Personal tasks and settings will be kept.',
+    'Сохранённый логин и пароль будут удалены с устройства. Личные задания и настройки сохранятся.',
+    'Сақталған логин мен құпиясөз құрылғыдан өшіріледі. Жеке тапсырмалар мен баптаулар сақталады.',
+    'The saved login and password will be removed from this device. Personal tasks and settings will be kept.',
   ],
   'bilimBadLogin': [
     'Не удалось войти. Проверь логин и пароль.',

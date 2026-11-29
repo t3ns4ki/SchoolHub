@@ -3,11 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../data/database.dart';
 import '../data/desktop.dart';
 import '../data/bilimclass.dart';
+import '../data/bilimclass_login_vault.dart';
 import 'calculator.dart';
 import 'models.dart';
 import 'strings.dart';
@@ -39,11 +42,34 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   DateTime _lastRefreshAttempt = DateTime.fromMillisecondsSinceEpoch(0);
   final BilimclassClient Function() _bilimclassFactory;
   BilimclassClient? _bilimclass, _connecting;
+  final BilimclassLoginVault _loginVault;
+  bool _committingLogin = false;
+  int _bilimclassAttempt = 0;
+  bool get canCancelBilimclassLogin => !_committingLogin;
   bool _disposed = false;
   String? syncError;
   bool get bilimclassConnected => _bilimclass?.authenticated ?? false;
-  AppStore(this.db, {BilimclassClient Function()? bilimclassFactory})
-    : _bilimclassFactory = bilimclassFactory ?? BilimclassClient.new;
+  AppStore(
+    this.db, {
+    BilimclassClient Function()? bilimclassFactory,
+    BilimclassLoginVault? loginVault,
+  }) : _bilimclassFactory = bilimclassFactory ?? BilimclassClient.new,
+       _loginVault = loginVault ?? BilimclassLoginVault();
+
+  Future<SavedBilimclassLogin?> savedBilimclassLogin() => _loginVault.read();
+
+  Future<void> forgetSavedBilimclassLogin() async {
+    if (busy) throw const BilimclassFailure('bilimBusy');
+    busy = true;
+    notifyListeners();
+    try {
+      await _loginVault.clear();
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   String errorText(Object error) {
     if (error is BilimclassFailure) return t(error.key);
     if (Platform.isAndroid && error is PlatformException) {
@@ -340,22 +366,28 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     try {
       if (source == 'bilimclass') {
-        final client = _bilimclass;
-        if (client == null) {
-          throw const BilimclassFailure('bilimSessionExpired');
-        }
-        final parsed = await client.refresh().timeout(
+        final attempt = ++_bilimclassAttempt;
+        final (client, parsed) = await _refreshBilimclass(attempt).timeout(
           const Duration(seconds: 90),
           onTimeout: () {
-            client.close();
+            cancelBilimclassLogin();
+            _closeBilimclass();
             throw const BilimclassFailure('bilimNetwork');
           },
         );
+        if (_disposed || (_connecting != null && _connecting != client)) {
+          client.close();
+          throw const BilimclassFailure('bilimCancelled');
+        }
         final now = DateTime.now();
         await db.put({
           'diary': parsed.toJson(),
           'importedAt': now.toIso8601String(),
         });
+        _checkBilimclassAttempt(attempt);
+        if (_bilimclass != client) _bilimclass?.close();
+        _bilimclass = client;
+        _connecting = null;
         diary = parsed;
         importedAt = now;
         syncError = null;
@@ -370,15 +402,63 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       syncError = error.key;
       rethrow;
     } finally {
+      _connecting?.close();
+      _connecting = null;
       busy = false;
       if (!_disposed) notifyListeners();
     }
   }
 
-  /// Password and API tokens are session-only; none are written to SQLite.
+  void _checkBilimclassAttempt(int attempt) {
+    if (_disposed || attempt != _bilimclassAttempt) {
+      throw const BilimclassFailure('bilimCancelled');
+    }
+  }
+
+  Future<(BilimclassClient, Diary)> _refreshBilimclass(int attempt) async {
+    final current = _bilimclass;
+    if (current != null && current.authenticated) {
+      try {
+        final parsed = await current.refresh();
+        _checkBilimclassAttempt(attempt);
+        return (current, parsed);
+      } on BilimclassFailure catch (error) {
+        _checkBilimclassAttempt(attempt);
+        if (error.key != 'bilimSessionExpired') rethrow;
+        _closeBilimclass();
+      }
+    }
+    _checkBilimclassAttempt(attempt);
+    final saved = await _loginVault.read();
+    _checkBilimclassAttempt(attempt);
+    if (saved == null || saved.accountKey != sourcePath) {
+      throw const BilimclassFailure('bilimSessionExpired');
+    }
+    final candidate = _bilimclassFactory();
+    _connecting = candidate;
+    try {
+      await candidate.login(saved.login, saved.password);
+      _checkBilimclassAttempt(attempt);
+      if (candidate.accountKey != sourcePath) {
+        throw const BilimclassFailure('bilimAccountChanged');
+      }
+      final parsed = await candidate.refresh();
+      _checkBilimclassAttempt(attempt);
+      if (_disposed || _connecting != candidate) {
+        throw const BilimclassFailure('bilimCancelled');
+      }
+      return (candidate, parsed);
+    } catch (_) {
+      candidate.close();
+      rethrow;
+    }
+  }
+
+  /// Only the OS vault stores the password; API tokens remain session-only.
   Future<void> connectBilimclass(String login, String password) async {
     if (busy) throw const BilimclassFailure('bilimBusy');
     busy = true;
+    ++_bilimclassAttempt;
     final candidate = _bilimclassFactory();
     _connecting = candidate;
     notifyListeners();
@@ -405,10 +485,22 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         'sourcePath': key,
         'importedAt': now.toIso8601String(),
       };
-      if (source == 'bilimclass' && sourcePath == key) {
-        await db.put(values);
-      } else {
-        await db.snapshot(values);
+      _committingLogin = true;
+      notifyListeners();
+      await _loginVault.saveWithCommit(
+        SavedBilimclassLogin(login, password, key),
+        () async {
+          if (_disposed || _connecting != candidate) {
+            throw const BilimclassFailure('bilimCancelled');
+          }
+          if (source == 'bilimclass' && sourcePath == key) {
+            await db.put(values);
+          } else {
+            await db.snapshot(values);
+          }
+        },
+      );
+      if (source != 'bilimclass' || sourcePath != key) {
         personal.removeWhere((key, value) => value['task'] == null);
       }
       _bilimclass?.close();
@@ -424,6 +516,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       candidate.close();
       rethrow;
     } finally {
+      _committingLogin = false;
       if (_connecting == candidate) _connecting = null;
       busy = false;
       if (!_disposed) notifyListeners();
@@ -431,6 +524,8 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void cancelBilimclassLogin() {
+    if (_committingLogin && !_disposed) return;
+    ++_bilimclassAttempt;
     _connecting?.close();
     _connecting = null;
   }
@@ -443,14 +538,21 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> disconnectBilimclass() async {
     if (busy) throw const BilimclassFailure('bilimBusy');
-    await db.clear(cacheOnly: true);
-    _closeBilimclass();
-    diary = null;
-    source = 'empty';
-    sourcePath = '';
-    importedAt = null;
-    personal.removeWhere((key, value) => value['task'] == null);
+    busy = true;
     notifyListeners();
+    try {
+      await _loginVault.clear();
+      await db.clear(cacheOnly: true);
+      _closeBilimclass();
+      diary = null;
+      source = 'empty';
+      sourcePath = '';
+      importedAt = null;
+      personal.removeWhere((key, value) => value['task'] == null);
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<void> updateTask(Task task, {bool? done, String? note}) async {
@@ -491,46 +593,46 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> clear({bool cacheOnly = false}) async {
-    // Do not remove the snapshot if deleting a previously stored token fails.
-    // A missing secret backend is expected for users who never connected.
-    if (!cacheOnly) {
-      try {
-        await TokenVault().clear();
-      } on PlatformException catch (e) {
-        if (e.code != 'NO_SECRET_BACKEND') {
-          rethrow;
-        }
-      }
-    }
-    await db.clear(cacheOnly: cacheOnly);
-    cancelBilimclassLogin();
-    _closeBilimclass();
-    diary = null;
-    source = 'empty';
-    sourcePath = '';
-    importedAt = null;
-    personal.removeWhere((key, value) => !cacheOnly || value['task'] == null);
-    if (!cacheOnly) {
-      design = 'materialYou';
-      reduceTransparency = false;
-      await _removeOwnedBackground(backgroundPath);
-      backgroundPath = '';
-      glassEffect = 'blur';
-      backgroundBlur = 18;
-      language = 'ru';
-      theme = 'system';
-      seed = 0xff486b45;
-      syncMinutes = 0;
-      animations = true;
-      notifications = false;
-      compact = false;
-      portalAccent = false;
-      widgets = ['next', 'schedule', 'recent', 'tasks', 'upcoming'];
-      hidden = {};
-      notified = {};
-      policy = GradePolicy();
-    }
+    if (busy) throw const BilimclassFailure('bilimBusy');
+    busy = true;
     notifyListeners();
+    try {
+      // Keep local data if the OS cannot confirm deletion of saved credentials.
+      if (!cacheOnly) {
+        await _loginVault.clear();
+      }
+      await db.clear(cacheOnly: cacheOnly);
+      cancelBilimclassLogin();
+      _closeBilimclass();
+      diary = null;
+      source = 'empty';
+      sourcePath = '';
+      importedAt = null;
+      personal.removeWhere((key, value) => !cacheOnly || value['task'] == null);
+      if (!cacheOnly) {
+        design = 'materialYou';
+        reduceTransparency = false;
+        await _removeOwnedBackground(backgroundPath);
+        backgroundPath = '';
+        glassEffect = 'blur';
+        backgroundBlur = 18;
+        language = 'ru';
+        theme = 'system';
+        seed = 0xff486b45;
+        syncMinutes = 0;
+        animations = true;
+        notifications = false;
+        compact = false;
+        portalAccent = false;
+        widgets = ['next', 'schedule', 'recent', 'tasks', 'upcoming'];
+        hidden = {};
+        notified = {};
+        policy = GradePolicy();
+      }
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<void> _tick() async {
@@ -538,7 +640,14 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     if (syncMinutes > 0 &&
         (source == 'manual' ||
-            (source == 'bilimclass' && bilimclassConnected)) &&
+            (source == 'bilimclass' &&
+                !const {
+                  'bilimBadLogin',
+                  'bilimForbidden',
+                  'bilimAccountChanged',
+                  'bilimSecureStorage',
+                  'bilimSessionExpired',
+                }.contains(syncError))) &&
         now.difference(_lastRefreshAttempt).inMinutes >= syncMinutes) {
       try {
         await refresh();

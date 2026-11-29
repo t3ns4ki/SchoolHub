@@ -12,6 +12,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'core/store.dart';
 import 'data/database.dart';
 import 'data/desktop.dart';
+import 'data/bilimclass_login_vault.dart';
 import 'core/models.dart';
 import 'ui/shell.dart';
 import 'ui/motion.dart';
@@ -35,6 +36,7 @@ Future<void> main(List<String> arguments) async {
     if (arguments.contains('--self-test')) {
       await _selfTest(
         glass: arguments.contains('--glass'),
+        checkVault: arguments.contains('--self-test-vault'),
         defaultDataDirectory: arguments.contains(
           '--self-test-use-default-data',
         ),
@@ -76,6 +78,7 @@ Future<void> _selfTest({
   bool glass = false,
   String? reportPath,
   bool defaultDataDirectory = false,
+  bool checkVault = false,
 }) async {
   final temporary = Platform.isAndroid
       ? Directory(
@@ -91,6 +94,35 @@ Future<void> _selfTest({
     if ((initial['kv'] as Map).isNotEmpty ||
         (initial['personal'] as Map).isNotEmpty) {
       throw StateError('Default-data self-test requires an empty test profile');
+    }
+  }
+  if (checkVault) {
+    if (Platform.environment['CI'] != 'true' ||
+        await TokenVault().read() != null) {
+      throw StateError(
+        'Vault diagnostics require an empty disposable CI profile',
+      );
+    }
+    final vault = BilimclassLoginVault();
+    try {
+      await vault.saveWithCommit(
+        const SavedBilimclassLogin(
+          'ci-synthetic',
+          'synthetic-үй-password',
+          'ci:account:2026',
+        ),
+        () async {},
+      );
+      final saved = await vault.read();
+      if (saved?.login != 'ci-synthetic' ||
+          saved?.password != 'synthetic-үй-password') {
+        throw StateError('Native secure storage roundtrip failed');
+      }
+    } finally {
+      await vault.clear();
+    }
+    if (await TokenVault().read() != null) {
+      throw StateError('Native secure storage deletion failed');
     }
   }
   final store = AppStore(db);
@@ -157,6 +189,7 @@ Future<void> _selfTest({
           'design': store.design,
           'defaultDataDirectory': defaultDataDirectory,
           'databasePath': db.path,
+          if (checkVault) 'credentialsVault': 'passed',
         }),
         flush: true,
       );

@@ -75,12 +75,14 @@ try {
         Remove-Item Env:LOCALAPPDATA -ErrorAction SilentlyContinue
         $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
         & icacls $working /deny "${env:USERNAME}:(OI)(CI)(W)" | Out-Null
-        $process = Start-Process -FilePath "$bundle/SchoolHub.exe" -ArgumentList @('--self-test', '--glass', '--self-test-use-default-data', "`"--self-test-report=$report`"") -WorkingDirectory $working -PassThru
+        $diagnosticArgs = @('--self-test', '--glass', '--self-test-use-default-data', "`"--self-test-report=$report`"")
+        if ($env:CI -eq 'true') { $diagnosticArgs += '--self-test-vault' }
+        $process = Start-Process -FilePath "$bundle/SchoolHub.exe" -ArgumentList $diagnosticArgs -WorkingDirectory $working -PassThru
         if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'Fresh-profile self-test timed out' }
         $process.Refresh()
         if ($process.ExitCode -ne 0 -or -not (Test-Path $report)) { throw 'Fresh-profile self-test failed' }
         $diagnostic = Get-Content $report -Raw | ConvertFrom-Json
-        if (-not $diagnostic.passed -or -not $diagnostic.defaultDataDirectory) { throw 'Invalid default-directory diagnostics' }
+        if (-not $diagnostic.passed -or -not $diagnostic.defaultDataDirectory -or (($env:CI -eq 'true') -and $diagnostic.credentialsVault -ne 'passed')) { throw 'Invalid default-directory diagnostics' }
         if (-not (Test-Path $diagnostic.databasePath)) { throw 'Default database was not created' }
         $diagnostic.databasePath = '$LOCALAPPDATA\io.github.t3ns4ki.SchoolHub\schoolhub.sqlite3'
         $diagnostic | ConvertTo-Json -Depth 8 | Set-Content dist/windows-first-start.json -Encoding utf8

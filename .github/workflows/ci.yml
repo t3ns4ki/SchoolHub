@@ -116,7 +116,7 @@ jobs:
           cd ..
           mkdir -p dist
           if [ '${{ matrix.api }}' = '35' ]; then
-            cp build/app/outputs/apk/release/app-release-unsigned.apk dist/SchoolHub-0.2.1-android-unsigned.apk
+            cp build/app/outputs/apk/release/app-release-unsigned.apk dist/SchoolHub-0.2.2-android-unsigned.apk
           fi
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$SCHOOLHUB_ANDROID_DEBUG_KEYSTORE" --ks-pass pass:android --key-pass pass:android --out "$RUNNER_TEMP/schoolhub-release-smoke.apk" build/app/outputs/apk/release/app-release-unsigned.apk
           echo "SCHOOLHUB_RELEASE_SMOKE_APK=$RUNNER_TEMP/schoolhub-release-smoke.apk" >> "$GITHUB_ENV"

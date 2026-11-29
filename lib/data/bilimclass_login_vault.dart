@@ -1,0 +1,84 @@
+import 'dart:convert';
+
+import 'bilimclass.dart';
+import 'desktop.dart';
+
+class SavedBilimclassLogin {
+  final String login, password, accountKey;
+  const SavedBilimclassLogin(this.login, this.password, this.accountKey);
+}
+
+/// Uses the OS vault only. Credentials never enter the diary database/export.
+class BilimclassLoginVault {
+  final TokenVault _backend;
+  BilimclassLoginVault({TokenVault? backend})
+    : _backend = backend ?? TokenVault();
+
+  Future<T> _secure<T>(Future<T> Function() action) async {
+    try {
+      return await action();
+    } catch (_) {
+      // Native exceptions or malformed values must never expose a secret.
+      throw const BilimclassFailure('bilimSecureStorage');
+    }
+  }
+
+  Future<SavedBilimclassLogin?> read() async {
+    final raw = await _secure(
+      () => _backend.read().timeout(const Duration(seconds: 15)),
+    );
+    if (raw == null) return null;
+    try {
+      final value = jsonDecode(raw);
+      if (value is! Map ||
+          value['type'] != 'schoolhub.bilimclass.login' ||
+          value['version'] != 1 ||
+          value['login'] is! String ||
+          value['password'] is! String ||
+          value['accountKey'] is! String ||
+          (value['login'] as String).trim().isEmpty ||
+          (value['password'] as String).isEmpty ||
+          (value['accountKey'] as String).isEmpty) {
+        return null;
+      }
+      return SavedBilimclassLogin(
+        value['login'] as String,
+        value['password'] as String,
+        value['accountKey'] as String,
+      );
+    } on FormatException {
+      // Ignore a legacy token: it is not a saved BilimClass login.
+      return null;
+    }
+  }
+
+  Future<void> clear() => _secure(_backend.clear);
+
+  /// Restore the previous vault entry if committing the validated diary fails.
+  Future<void> saveWithCommit(
+    SavedBilimclassLogin login,
+    Future<void> Function() commit,
+  ) async {
+    final previous = await _secure(
+      () => _backend.read().timeout(const Duration(seconds: 15)),
+    );
+    final encoded = jsonEncode({
+      'type': 'schoolhub.bilimclass.login',
+      'version': 1,
+      'login': login.login.trim(),
+      'password': login.password,
+      'accountKey': login.accountKey,
+    });
+    await _secure(() => _backend.write(encoded));
+    try {
+      await commit();
+    } catch (_) {
+      if (previous == null) {
+        await clear();
+      } else {
+        await _secure(() => _backend.write(previous));
+      }
+      rethrow;
+    }
+  }
+}

@@ -130,7 +130,8 @@ void main() {
     () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           Desktop.channel,
-          (_) async => <String, dynamic>{},
+          (call) async =>
+              call.method == 'appearance' ? <String, dynamic>{} : null,
         ),
   );
 
@@ -202,7 +203,7 @@ void main() {
   }
 
   test(
-    'atomic refresh, no credential persistence, offline restart, sign out keeps personal tasks',
+    'atomic refresh, no SQLite credentials, offline restart, sign out keeps personal tasks',
     () async {
       final temp = await Directory.systemTemp.createTemp(
         'schoolhub-bilim-test-',

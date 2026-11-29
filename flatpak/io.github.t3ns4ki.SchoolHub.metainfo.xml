@@ -10,7 +10,7 @@
   <launchable type="desktop-id">io.github.t3ns4ki.SchoolHub.desktop</launchable>
   <description>
     <p>SchoolHub is an independent, unofficial school diary built for Linux with Material 3. It is not affiliated with Kundelik.</p>
-    <p>Sign in to your own BilimClass student account using an experimental integration, explore clearly labeled demo data, or import a SchoolHub JSON snapshot. BilimClass credentials and tokens stay in session memory; the diary is cached offline. Kundelik account connection is unavailable.</p>
+    <p>Sign in to your own BilimClass student account using an experimental integration, explore clearly labeled demo data, or import a SchoolHub JSON snapshot. BilimClass credentials are saved in system secure storage; session tokens stay in memory and the diary is cached offline. Kundelik account connection is unavailable.</p>
     <ul>
       <li>Daily and weekly schedules, grades, homework and calendar</li>
       <li>Private notes, personal tasks and offline SQLite storage</li>
@@ -22,6 +22,6 @@
   <content_rating type="oars-1.1"/>
   <supports><control>pointing</control><control>keyboard</control></supports>
   <requires><display_length compare="ge">380</display_length></requires>
-  <releases><release version="0.2.0" date="2026-11-28"><description><p>Adds experimental BilimClass student sign-in, offline caching, user backgrounds, single-SOCH scenarios, and Windows x64 builds.</p></description></release>
+  <releases><release version="0.2.2" date="2026-11-29"><description><p>Save BilimClass sign-in in system secure storage, reconnect after restarting, and forget saved credentials on sign-out.</p></description></release><release version="0.2.0" date="2026-11-28"><description><p>Adds experimental BilimClass student sign-in, offline caching, user backgrounds, single-SOCH scenarios, and Windows x64 builds.</p></description></release>
     <release version="0.1.3" date="2026-11-28"><description><p>Show separate weighted assessment contributions and correct the grades and overview summaries.</p></description></release><release version="0.1.2" date="2026-11-28"><description><p>Fixes launcher and window icons and improves avatar sampling quality.</p></description></release><release version="0.1.1" date="2026-11-27"><description><p>Adds Transparent appearance, independent 5–100 assessment maximum and a new SchoolHub avatar.</p></description></release><release version="0.1.0" date="2026-11-27"><description><p>Initial Linux release with offline storage, manual import and demonstration mode.</p></description></release></releases>
 </component>
