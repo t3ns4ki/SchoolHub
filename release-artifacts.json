@@ -1,90 +1,53 @@
 {
-  "version": "0.2.2+10",
-  "sourceCommit": "c960b3237bf18dd2727e94615c781fb039704568",
+  "version": "0.2.3+11",
+  "sourceCommit": "7579f7ac3b4dc46fe5e11ff67105f1216e9b9371",
+  "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46278503025",
+  "localChecks": {
+    "analyze": "passed",
+    "flutterTests": 94
+  },
   "platformChecks": [
     {
-      "platform": "Android API 24",
+      "platform": "android (24, default, android-x64)",
       "conclusion": "success",
-      "sourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386",
-      "jobId": 141328318188,
-      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46257142448/job/141328318188"
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46278503025/job/141395120731"
     },
     {
-      "platform": "Android API 35",
+      "platform": "linux",
       "conclusion": "success",
-      "sourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386",
-      "jobId": 141328318273,
-      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46257142448/job/141328318273"
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46278503025/job/141395120954"
     },
     {
-      "platform": "Windows",
+      "platform": "windows",
       "conclusion": "success",
-      "sourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386",
-      "jobId": 141328318224,
-      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46257142448/job/141328318224"
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46278503025/job/141395120955"
     },
     {
-      "platform": "Linux / Flatpak",
+      "platform": "android (35, google_apis, android-arm,android-arm64,android-x64)",
       "conclusion": "success",
-      "sourceCommit": "c960b3237bf18dd2727e94615c781fb039704568",
-      "jobId": 141331007455,
-      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46258016124/job/141331007455"
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46278503025/job/141395120980"
     }
   ],
-  "workflowRuns": [
-    {
-      "url": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46257142448",
-      "overallConclusion": "failure",
-      "headSha": "d06d8bf56db49f5ef526eb2406893f751db99386",
-      "failureReason": "Linux Flatpak AppStream packaging failed; fixed by explicit SVG loader dependency in the later run. Android and Windows jobs succeeded."
-    },
-    {
-      "url": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46258016124",
-      "overallConclusion": "failure",
-      "headSha": "c960b3237bf18dd2727e94615c781fb039704568",
-      "failureReason": "Android dependency download was rate limited by Maven Central (HTTP 429). Linux and Windows jobs succeeded. Android compiled inputs are identical to the earlier tested build."
-    }
-  ],
-  "identicalApplicationInputTreeSha256": "dbb543a0ea36f34937a6e6054cd12861b96a6fa186a78423510faad34b233169",
-  "verificationNote": "Android and Windows artifacts use the successfully tested d06 source. Only Linux packaging and CI dependencies changed afterward; compiled inputs and tests are identical. The later Android rerun failed downloading dependencies (Maven Central HTTP 429), not application tests.",
   "files": [
     {
       "file": "SchoolHub-x86_64.flatpak",
-      "bytes": 10390768,
-      "sha256": "36c77e5c8f9319158f69aa2fff8edf55ac1cac7de9a91f5e5abdfa0b26dd8a69",
-      "buildSourceCommit": "c960b3237bf18dd2727e94615c781fb039704568"
+      "bytes": 10406616,
+      "sha256": "7fc8309774b00d027c5d24823b31a6223f3c752ac85489f6a7fcfc88ef74d201"
     },
     {
-      "file": "SchoolHub-Setup-0.2.2-windows-x64.exe",
-      "bytes": 12247171,
-      "sha256": "cb8202477881e01cf3ce012928b86e29ab92ed9402df5fb785b8058a2c87684c",
-      "buildSourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386"
+      "file": "SchoolHub-Setup-0.2.3-windows-x64.exe",
+      "bytes": 12261578,
+      "sha256": "7f18021a3aaa182a202375899f59cb23603f43b703c4ccaf682fb848eecb93e0"
     },
     {
-      "file": "SchoolHub-0.2.2-windows-x64.zip",
-      "bytes": 16396592,
-      "sha256": "45e1a2d7331c3b79ca1ecb5ddde2e3d8d351f7fe034e834ba6a8f4f85b4d00d8",
-      "buildSourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386"
+      "file": "SchoolHub-0.2.3-windows-x64.zip",
+      "bytes": 16417264,
+      "sha256": "62d43a8f2af77f71529afc6081b5baa0dce86251fada261c9b41860350fff12b"
     },
     {
-      "file": "SchoolHub-0.2.2-android.apk",
-      "bytes": 59386225,
-      "sha256": "1b0f09e05c445043ed4791acc0bc695ec129f1b8b209a960982112ab73549908",
-      "buildSourceCommit": "d06d8bf56db49f5ef526eb2406893f751db99386"
+      "file": "SchoolHub-0.2.3-android.apk",
+      "bytes": 59517297,
+      "sha256": "7f1f3f8ecdf711f1205d8e34f6540ba604b9e370e8de36562dccb2f235455e78"
     }
-  ],
-  "identicalApplicationInputPaths": [
-    "lib",
-    "android",
-    "windows",
-    "linux",
-    "assets",
-    "pubspec.yaml",
-    "pubspec.lock",
-    "test",
-    "analysis_options.yaml",
-    "scripts/build-windows.ps1",
-    "scripts/windows-installer.nsi",
-    "Build-Windows.cmd"
   ]
 }
