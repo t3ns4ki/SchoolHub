@@ -1,53 +1,61 @@
 {
-  "version": "0.2.3+11",
-  "sourceCommit": "7579f7ac3b4dc46fe5e11ff67105f1216e9b9371",
-  "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46278503025",
-  "localChecks": {
-    "analyze": "passed",
-    "flutterTests": 94
-  },
+  "version": "0.2.4+12",
+  "sourceCommit": "0f49095b38b393f44e4e21400b4fc40dd24658b4",
+  "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46283943719",
+  "workflowAttempts": [
+    {
+      "attempt": 1,
+      "conclusion": "failure",
+      "note": "Android API 35 dependency download returned HTTP 429; the three successful platform jobs were retained."
+    },
+    {
+      "attempt": 2,
+      "conclusion": "success"
+    }
+  ],
+  "verificationNote": "Final analysis, full tests and platform checks ran in CI on the exact source commit; the local full test run was interrupted for resource usage. Kundelik uses mock API tests only; real-account authentication is not verified. Kundelik grades, timetable and homework are not synchronized yet.",
   "platformChecks": [
     {
       "platform": "android (24, default, android-x64)",
       "conclusion": "success",
-      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46278503025/job/141395120731"
-    },
-    {
-      "platform": "linux",
-      "conclusion": "success",
-      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46278503025/job/141395120954"
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46283943719/job/141412187185"
     },
     {
       "platform": "windows",
       "conclusion": "success",
-      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46278503025/job/141395120955"
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46283943719/job/141412187502"
+    },
+    {
+      "platform": "linux",
+      "conclusion": "success",
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46283943719/job/141412187565"
     },
     {
       "platform": "android (35, google_apis, android-arm,android-arm64,android-x64)",
       "conclusion": "success",
-      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46278503025/job/141395120980"
+      "checks": "https://github.com/t3ns4ki/SchoolHub/actions/runs/46283943719/job/141415055469"
     }
   ],
   "files": [
     {
       "file": "SchoolHub-x86_64.flatpak",
-      "bytes": 10406616,
-      "sha256": "7fc8309774b00d027c5d24823b31a6223f3c752ac85489f6a7fcfc88ef74d201"
+      "bytes": 10418456,
+      "sha256": "489dd037451ba5f6cf8083e67d89e4d3853c4cc019b67d2e888db2cf1a50cdd2"
     },
     {
-      "file": "SchoolHub-Setup-0.2.3-windows-x64.exe",
-      "bytes": 12261578,
-      "sha256": "7f18021a3aaa182a202375899f59cb23603f43b703c4ccaf682fb848eecb93e0"
+      "file": "SchoolHub-Setup-0.2.4-windows-x64.exe",
+      "bytes": 12273240,
+      "sha256": "f9c336ebc6167b86dbafb9e1c51a4df19ebb5bed1dc7bd9bfc94b07d95161d85"
     },
     {
-      "file": "SchoolHub-0.2.3-windows-x64.zip",
-      "bytes": 16417264,
-      "sha256": "62d43a8f2af77f71529afc6081b5baa0dce86251fada261c9b41860350fff12b"
+      "file": "SchoolHub-0.2.4-windows-x64.zip",
+      "bytes": 16434836,
+      "sha256": "a9db154421e04fafc14c887cb363a7131ae6e2edafb2c54141937c9395cf95a8"
     },
     {
-      "file": "SchoolHub-0.2.3-android.apk",
-      "bytes": 59517297,
-      "sha256": "7f1f3f8ecdf711f1205d8e34f6540ba604b9e370e8de36562dccb2f235455e78"
+      "file": "SchoolHub-0.2.4-android.apk",
+      "bytes": 59550065,
+      "sha256": "6a3f7109cededfdf8b41e72bed5120afcd3701e666057599f2abe7e314563b62"
     }
   ]
 }
