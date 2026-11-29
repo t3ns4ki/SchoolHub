@@ -360,6 +360,16 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _finishCacheCleanup({bool backgrounds = false}) async {
+    // Run every cleanup even if another fails, then surface the failure. The
+    // committed source/session state is already authoritative at this point.
+    await Future.wait<void>([
+      db.compact(),
+      Desktop.discardDocuments(),
+      if (backgrounds) _removeAllOwnedBackgrounds(),
+    ]);
+  }
+
   Future<void> _clearNotifications() async {
     await _notificationWork;
     await Desktop.clearNotifications(notified.keys);
@@ -414,7 +424,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     importedAt = null;
     personal = localPersonal;
     notifyListeners();
-    await Desktop.discardDocuments();
+    await _finishCacheCleanup();
   }
 
   Future<void> importFile(String path) async {
@@ -476,6 +486,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     importedAt = now;
     await Desktop.activateDocument(path);
     notifyListeners();
+    await db.compact();
   }
 
   Future<void> refresh() async {
@@ -659,7 +670,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       importedAt = now;
       syncError = null;
       _lastRefreshAttempt = now;
-      await Desktop.discardDocuments();
+      await _finishCacheCleanup();
     } catch (error) {
       _recordProviderFailure(error);
       if (_bilimclass != candidate) candidate.close();
@@ -702,6 +713,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       sourcePath = '';
       importedAt = null;
       personal = localPersonal;
+      await _finishCacheCleanup();
     } finally {
       busy = false;
       if (!_disposed) notifyListeners();
@@ -805,7 +817,6 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       if (!cacheOnly) {
         design = 'materialYou';
         reduceTransparency = false;
-        await _removeAllOwnedBackgrounds();
         backgroundPath = '';
         glassEffect = 'blur';
         backgroundBlur = 18;
@@ -822,6 +833,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         notified = {};
         policy = GradePolicy();
       }
+      await _finishCacheCleanup(backgrounds: !cacheOnly);
     } finally {
       _clearing = false;
       busy = false;

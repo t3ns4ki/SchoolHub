@@ -26,6 +26,16 @@ class GatedDatabase extends LocalDatabase {
   }
 }
 
+class MaintenanceFailureDatabase extends LocalDatabase {
+  bool fail = false;
+  MaintenanceFailureDatabase(super.path);
+  @override
+  Future<void> compact() async {
+    if (fail) throw StateError('Synthetic maintenance failure');
+    await super.compact();
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
@@ -121,6 +131,44 @@ void main() {
       await s.disconnectBilimclass();
       expect(calls, contains('synthetic-logout-task'));
       expect((await db.load())['kv']['notified'], isEmpty);
+    },
+  );
+
+  test(
+    'post-commit maintenance failure does not roll back the new vault account',
+    () async {
+      final database = MaintenanceFailureDatabase(db.path);
+      final s = create(database);
+      await s.init();
+      await s.connectBilimclass('fixture-a', 'fake-password-a');
+      api.user = 2;
+      database.fail = true;
+      await expectLater(
+        s.connectBilimclass('fixture-b', 'fake-password-b'),
+        throwsStateError,
+      );
+      expect(s.bilimclassConnected, isTrue);
+      expect((await vault.read())!.accountKey, s.sourcePath);
+      expect((await db.load())['kv']['sourcePath'], s.sourcePath);
+      expect(s.sourcePath, contains(':2:'));
+    },
+  );
+
+  test(
+    'post-commit cleanup failure cannot keep a cleared live session running',
+    () async {
+      final database = MaintenanceFailureDatabase(db.path);
+      final s = create(database);
+      await s.init();
+      await s.connectBilimclass('fixture-a', 'fake-password-a');
+      database.fail = true;
+      await expectLater(s.clear(), throwsStateError);
+      expect(s.source, 'empty');
+      expect(s.diary, isNull);
+      expect(s.bilimclassConnected, isFalse);
+      expect(await vault.read(), isNull);
+      expect((await db.load())['kv']['diary'], isNull);
+      await expectLater(s.refresh(), throwsA(isA<Exception>()));
     },
   );
 

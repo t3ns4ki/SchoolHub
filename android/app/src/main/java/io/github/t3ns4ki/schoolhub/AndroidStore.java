@@ -43,6 +43,11 @@ final class AndroidStore {
                 initialize(db);
                 return null;
             }
+            if (operation.equals("compact")) {
+                try (Cursor c = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null)) { c.moveToFirst(); }
+                db.execSQL("VACUUM");
+                return null;
+            }
             if (operation.equals("load")) {
                 db.beginTransactionNonExclusive();
                 try {
@@ -98,13 +103,6 @@ final class AndroidStore {
                 }
                 db.setTransactionSuccessful();
             } finally { db.endTransaction(); }
-            if (operation.equals("clear") || operation.equals("clearCache") || operation.equals("snapshot")) {
-                try (Cursor c = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null)) { c.moveToFirst(); }
-                db.execSQL("VACUUM");
-                if (!operation.equals("snapshot") && canonical.equals(new File(context.getFilesDir(), "schoolhub/schoolhub.sqlite3").getCanonicalPath())) {
-                    clearImportedCopies();
-                }
-            }
             return null;
         } finally { db.close(); }
     }

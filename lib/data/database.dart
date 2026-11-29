@@ -145,6 +145,13 @@ class LocalDatabase {
           }
           return null;
         }
+        // Maintenance is separate from the commit contract: a later disk error
+        // must never make the vault compensate a successfully committed login.
+        if (op == 'compact') {
+          db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+          db.execute('VACUUM');
+          return null;
+        }
         if (op == 'load') {
           db.execute('BEGIN');
           try {
@@ -225,10 +232,6 @@ class LocalDatabase {
           db.execute('ROLLBACK');
           rethrow;
         }
-        if (op == 'clear' || op == 'clearCache' || op == 'snapshot') {
-          db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-          db.execute('VACUUM');
-        }
         return null;
       } finally {
         db.dispose();
@@ -244,6 +247,10 @@ class LocalDatabase {
 
   Future<void> snapshot(Map<String, dynamic> values) async {
     await _run('snapshot', values);
+  }
+
+  Future<void> compact() async {
+    await _run('compact');
   }
 
   Future<void> personal(

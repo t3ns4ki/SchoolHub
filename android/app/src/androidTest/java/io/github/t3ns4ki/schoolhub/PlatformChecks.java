@@ -55,7 +55,8 @@ public final class PlatformChecks extends Instrumentation {
             check(new JSONObject(store.run(path,"load","{}")).getJSONObject("personal").length() == 0, "Logout local workspace isolation");
             store.run(path, "clear", "{}");
             // Exercise an actual schema-1 database, not merely the new schema.
-            file.delete();
+            store.run(path, "compact", "{}");
+            check(file.delete(), "Legacy fixture replaces only the closed test database");
             android.database.sqlite.SQLiteDatabase legacy = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null);
             legacy.execSQL("CREATE TABLE kv (key TEXT PRIMARY KEY,value TEXT NOT NULL)");
             legacy.execSQL("CREATE TABLE personal (id TEXT PRIMARY KEY,done INTEGER NOT NULL DEFAULT 0,note TEXT NOT NULL DEFAULT '',task TEXT)");
