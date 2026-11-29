@@ -38,3 +38,15 @@ schoolhub.sqlite3*
 *.tar.gz
 *.tar.xz
 *.bundle
+# Local exports, copied databases, installers and additional private key formats
+*.sqlite3*
+*.sqlite
+*.db
+*.db-journal
+*.exe
+*.msi
+*.msix
+*.pfx
+*.pk8
+schoolhub-personal*.json
+schoolhub-diary*.json
