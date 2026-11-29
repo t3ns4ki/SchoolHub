@@ -1,0 +1,179 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:convert';
+import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:schoolhub/core/store.dart';
+import 'package:schoolhub/core/models.dart';
+import 'package:schoolhub/data/bilimclass.dart';
+import 'package:schoolhub/data/database.dart';
+import 'package:schoolhub/main.dart';
+
+class LoginStore extends AppStore {
+  LoginStore() : super(const LocalDatabase('/unused'));
+  bool reject = true, cancelled = false;
+  Completer<void>? pending;
+  String? submittedLogin, submittedPassword;
+  void replaceDiary(Diary diary) {
+    this.diary = diary;
+    source = 'bilimclass';
+    sourcePath = 'synthetic-school:student:2026';
+    notifyListeners();
+  }
+
+  @override
+  Future<void> connectBilimclass(String login, String password) async {
+    submittedLogin = login;
+    submittedPassword = password;
+    if (pending != null) return pending!.future;
+    if (reject) throw const BilimclassFailure('bilimBadLogin');
+  }
+
+  @override
+  void cancelBilimclassLogin() {
+    cancelled = true;
+    if (pending != null && !pending!.isCompleted) {
+      pending!.completeError(const BilimclassFailure('bilimCancelled'));
+    }
+    super.cancelBilimclassLogin();
+  }
+}
+
+void main() {
+  setUpAll(() async {
+    for (final (family, asset) in [
+      ('Roboto', 'assets/fonts/Roboto.ttf'),
+      ('MaterialSymbols', 'assets/fonts/MaterialSymbolsRounded.ttf'),
+      ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
+    ]) {
+      final loader = FontLoader(family)..addFont(rootBundle.load(asset));
+      await loader.load();
+    }
+  });
+  testWidgets('changing account resets the calculator subject', (tester) async {
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final raw =
+        jsonDecode(File('assets/demo.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final store = LoginStore()
+      ..diary = Diary.parse(jsonEncode(raw))
+      ..source = 'demo'
+      ..animations = false;
+    addTearDown(store.dispose);
+    await tester.pumpWidget(SchoolHub(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-calculator')));
+    await tester.pumpAndSettle();
+    final oldId = store.diary!.subjects.first.id;
+    for (final row in raw['subjects'] as List) {
+      row['id'] = 'new-${row['id']}';
+    }
+    for (final collection in ['marks', 'lessons', 'homework', 'events']) {
+      for (final row in raw[collection] as List) {
+        if (row['subject'] is String && (row['subject'] as String).isNotEmpty) {
+          row['subject'] = 'new-${row['subject']}';
+        }
+      }
+    }
+    raw['finalMarks'] = {
+      for (final e in (raw['finalMarks'] as Map? ?? {}).entries)
+        'new-${e.key}': e.value,
+    };
+    store.replaceDiary(Diary.parse(jsonEncode(raw)));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final dropdown = tester.widget<DropdownButtonFormField<String>>(
+      find.byType(DropdownButtonFormField<String>).first,
+    );
+    expect(dropdown.initialValue, 'new-$oldId');
+  });
+  for (final design in ['materialYou', 'liquidGlass']) {
+    testWidgets(
+      'Windows narrow sign-in: password hidden, retry, cancellation $design',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        tester.view.physicalSize = const Size(380, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final store = LoginStore()
+          ..design = design
+          ..animations = false
+          ..language = 'en';
+        addTearDown(store.dispose);
+        final boundary = GlobalKey();
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: boundary,
+            child: SchoolHub(store: store),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('welcome-bilimclass')));
+        await tester.pumpAndSettle();
+        final login = find.byKey(const ValueKey('bilim-login'));
+        await tester.runAsync(() async {
+          final render =
+              boundary.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary;
+          final image = await render.toImage(pixelRatio: 1);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          await Directory('build/screenshots').create(recursive: true);
+          await File(
+            'build/screenshots/bilimclass-login-$design.png',
+          ).writeAsBytes(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
+        final password = find.byKey(const ValueKey('bilim-password'));
+        expect(
+          tester
+              .widget<EditableText>(
+                find.descendant(
+                  of: password,
+                  matching: find.byType(EditableText),
+                ),
+              )
+              .obscureText,
+          isTrue,
+        );
+        await tester.enterText(login, 'local-student');
+        await tester.enterText(password, 'local-only-password');
+        await tester.tap(find.byKey(const ValueKey('bilim-submit')));
+        await tester.pumpAndSettle();
+        expect(store.submittedLogin, 'local-student');
+        expect(store.submittedPassword, 'local-only-password');
+        expect(find.text(store.t('bilimBadLogin')), findsOneWidget);
+        expect(
+          tester.widget<TextFormField>(password).controller!.text,
+          isEmpty,
+        );
+        expect(tester.takeException(), isNull);
+        store.reject = false;
+        await tester.enterText(password, 'local-only-password');
+        await tester.tap(find.byKey(const ValueKey('bilim-submit')));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        store.pending = Completer<void>();
+        await tester.tap(find.byKey(const ValueKey('connect-bilimclass')));
+        await tester.pumpAndSettle();
+        await tester.enterText(login, 'local-student');
+        await tester.enterText(password, 'local-only-password');
+        await tester.tap(find.byKey(const ValueKey('bilim-submit')));
+        await tester.pump();
+        await tester.tap(find.text(store.t('cancel')).last);
+        await tester.pumpAndSettle();
+        expect(store.cancelled, isTrue);
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}

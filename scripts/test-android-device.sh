@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+serial="${ANDROID_SERIAL:-emulator-${EMULATOR_PORT:-5554}}"
+app=io.github.t3ns4ki.schoolhub.debug
+report=cache/self-test/report.json
+mkdir -p dist/device
+adb -s "$serial" wait-for-device
+adb -s "$serial" install -r build/app/outputs/apk/debug/app-debug.apk
+adb -s "$serial" install -r build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -s "$serial" shell am instrument -w "$app.test/io.github.t3ns4ki.schoolhub.PlatformChecks" | tee dist/device/native.txt
+grep -q 'SchoolHub Android SQLite and Keystore checks passed' dist/device/native.txt
+# Disposable debug package in the CI emulator, never a release/user profile.
+adb -s "$serial" shell pm clear "$app"
+adb -s "$serial" shell am start -W -n "$app/io.github.t3ns4ki.schoolhub.MainActivity" --ez schoolhubSelfTest true --ez schoolhubDefaultData true
+for attempt in $(seq 1 90); do
+  if adb -s "$serial" shell run-as "$app" cat "$report" > dist/device/startup.json 2>/dev/null; then break; fi
+  sleep 2
+done
+python3 - <<'PY'
+import json
+from pathlib import Path
+p=Path('dist/device/startup.json');data=json.loads(p.read_text())
+assert data.get('passed') and data.get('defaultDataDirectory'),data
+assert '/files/schoolhub/schoolhub.sqlite3' in data['databasePath'],data
+print('Fresh profile: default private data directory, SQLite persistence, background and icon passed')
+# Report keeps only package-local paths, no machine/user directory names.
+data['databasePath']='$APP_PRIVATE/files/schoolhub/schoolhub.sqlite3'
+p.write_text(json.dumps(data,indent=2)+'\n')
+PY
+# A regular restart must load the just-written diary without running diagnostics.
+adb -s "$serial" shell am start -W -n "$app/io.github.t3ns4ki.schoolhub.MainActivity"
+sleep 5
+adb -s "$serial" exec-out screencap -p > dist/device/restart.png
+adb -s "$serial" shell pidof "$app" > dist/device/pid.txt
+test -s dist/device/pid.txt
+adb -s "$serial" shell uiautomator dump /sdcard/schoolhub-test-window.xml >/dev/null
+adb -s "$serial" pull /sdcard/schoolhub-test-window.xml dist/device/window.xml
+if grep -q 'could not open local data' dist/device/window.xml; then echo 'Startup error visible'; exit 1; fi

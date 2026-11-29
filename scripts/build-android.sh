@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${ANDROID_HOME:?Set ANDROID_HOME to an Android SDK with platform 36 and build-tools 36.0.0}"
+: "${JAVA_HOME:?Set JAVA_HOME to JDK 17 or newer supported by Gradle}"
+: "${SCHOOLHUB_ANDROID_SIGNING_PROPERTIES:?Set the path to your private release signing properties}"
+if [[ ! -r "$SCHOOLHUB_ANDROID_SIGNING_PROPERTIES" ]]; then
+  echo 'Release signing properties cannot be read' >&2
+  exit 1
+fi
+flutter pub get --enforce-lockfile
+flutter build apk --release --target-platform android-arm,android-arm64,android-x64
+mkdir -p dist
+cp build/app/outputs/flutter-apk/app-release.apk dist/SchoolHub-0.2-android.apk
+(cd dist && sha256sum SchoolHub-0.2-android.apk > SchoolHub-0.2-android.apk.sha256)

@@ -1,0 +1,69 @@
+import 'package:flutter/services.dart';
+import 'dart:io';
+
+class Desktop {
+  static const channel = MethodChannel('io.github.t3ns4ki.SchoolHub/desktop');
+  static Future<String> dataDirectory() async {
+    final path = await channel.invokeMethod<String>('dataDirectory');
+    if (path == null || path.isEmpty) {
+      throw PlatformException(
+        code: 'STORAGE',
+        message: 'App storage unavailable',
+      );
+    }
+    return path;
+  }
+
+  static Future<String?> choose({bool save = false, bool image = false}) =>
+      channel.invokeMethod<String>('choose', {'save': save, 'image': image});
+  static Future<void> prepareFile(String path) async {
+    if (Platform.isAndroid) {
+      await channel.invokeMethod('refreshFile', {'path': path});
+    }
+  }
+
+  static Future<void> activateDocument(String path) async {
+    if (Platform.isAndroid) {
+      await channel.invokeMethod('activateDocument', {'path': path});
+    }
+  }
+
+  static Future<void> writeText(String target, String text) async {
+    if (Uri.tryParse(target)?.scheme == 'content') {
+      await channel.invokeMethod('writeDocument', {
+        'uri': target,
+        'text': text,
+      });
+    } else {
+      await File(target).writeAsString(text, flush: true);
+    }
+  }
+
+  static Future<bool> requestNotifications() async =>
+      !Platform.isAndroid ||
+      await channel.invokeMethod<bool>('requestNotifications') == true;
+  static Future<void> notify(String id, String title, String body) =>
+      channel.invokeMethod('notify', {'id': id, 'title': title, 'body': body});
+  static Future<Map<String, dynamic>> appearance() async =>
+      Map<String, dynamic>.from(
+        await channel.invokeMethod('appearance') as Map,
+      );
+  static Future<Map<String, dynamic>> iconInfo() async =>
+      Map<String, dynamic>.from(await channel.invokeMethod('iconInfo') as Map);
+  static Future<void> open(String url) async {
+    final uri = Uri.parse(url);
+    if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      throw ArgumentError('HTTPS URLs only');
+    }
+    await channel.invokeMethod('open', {'uri': url});
+  }
+}
+
+/// libsecret delegates to the Secret portal inside Flatpak. A missing or locked
+/// backend is an error; there is deliberately no plaintext fallback.
+class TokenVault {
+  Future<void> write(String token) =>
+      Desktop.channel.invokeMethod('secretWrite', {'token': token});
+  Future<String?> read() => Desktop.channel.invokeMethod<String>('secretRead');
+  Future<void> clear() => Desktop.channel.invokeMethod('secretClear');
+}

@@ -1,0 +1,33 @@
+name: schoolhub
+description: Independent, offline-first Linux, Windows and Android school diary with BilimClass sign-in. No platform affiliation.
+publish_to: none
+version: 0.2.1+9
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.11.1
+  cupertino_ui: ^1.1.7
+  intl: ^0.20.3
+  sqlite3: ^2.9.4
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/demo.json
+    - assets/branding/avatar.png
+    - assets/fonts/Roboto-LICENSE.txt
+    - assets/fonts/MaterialSymbols-LICENSE.txt
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto.ttf
+    - family: MaterialSymbols
+      fonts:
+        - asset: assets/fonts/MaterialSymbolsRounded.ttf

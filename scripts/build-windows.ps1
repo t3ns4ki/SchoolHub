@@ -1,0 +1,86 @@
+param([switch]$SkipTests)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$project = Split-Path -Parent $PSScriptRoot
+Push-Location $project
+try {
+    $flutter = (Get-Command flutter -ErrorAction Stop).Source
+    if ((& $flutter --version --machine | ConvertFrom-Json).frameworkVersion -ne '3.50.1') { throw 'Flutter 3.50.1 is required' }
+    & $flutter config --enable-windows-desktop
+    & $flutter pub get --enforce-lockfile
+    if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+    $versionText = (Select-String '^version: ' pubspec.yaml).Line.Substring(9)
+    $version, $buildNumber = $versionText.Split('+')
+    $env:SCHOOLHUB_SQLITE_TEST_LIBRARY = Join-Path $project 'windows/vendor/sqlite3.dll'
+    $expected = ((Get-Content windows/vendor/README.md | Select-String '^DLL SHA-256: ').Line).Substring(13)
+    if ((Get-FileHash $env:SCHOOLHUB_SQLITE_TEST_LIBRARY -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'SQLite checksum mismatch' }
+    & $flutter analyze --no-pub lib test
+    if ($LASTEXITCODE -ne 0) { throw 'Analysis failed' }
+    if (-not $SkipTests) {
+        & $flutter test --no-pub --concurrency=1 --reporter expanded
+        if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+    }
+    & $flutter build windows --release --no-pub
+    if ($LASTEXITCODE -ne 0) { throw 'Windows build failed' }
+    $bundle = Join-Path $project 'build/windows/x64/runner/Release'
+    $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+    $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    $runtime = Get-ChildItem "$vs/VC/Redist/MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1
+    foreach ($name in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+        $source = Get-ChildItem $runtime.FullName -Filter $name -Recurse | Where-Object { $_.FullName -match '[\\/]x64[\\/]' } | Select-Object -First 1
+        if (-not $source) { throw "Missing x64 VC runtime: $name" }
+        Copy-Item $source.FullName (Join-Path $bundle $name) -Force
+    }
+    New-Item dist -ItemType Directory -Force | Out-Null
+    Copy-Item LICENSE "$bundle/LICENSE.txt" -Force
+    Copy-Item windows/vendor/README.md "$bundle/SQLite.txt" -Force
+    $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('SchoolHub Clean ' + [Guid]::NewGuid())
+    $working = Join-Path $testRoot 'Read Only Working Directory'
+    New-Item $working -ItemType Directory -Force | Out-Null
+    $report = Join-Path $testRoot 'startup.json'
+    $savedLocal = $env:LOCALAPPDATA
+    $savedPath = $env:PATH
+    try {
+        # The app must resolve Known Folders, not trust inherited environment paths.
+        Remove-Item Env:LOCALAPPDATA -ErrorAction SilentlyContinue
+        $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+        & icacls $working /deny "${env:USERNAME}:(OI)(CI)(W)" | Out-Null
+        $process = Start-Process -FilePath "$bundle/SchoolHub.exe" -ArgumentList @('--self-test', '--glass', '--self-test-use-default-data', "`"--self-test-report=$report`"") -WorkingDirectory $working -PassThru
+        if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'Fresh-profile self-test timed out' }
+        $process.Refresh()
+        if ($process.ExitCode -ne 0 -or -not (Test-Path $report)) { throw 'Fresh-profile self-test failed' }
+        $diagnostic = Get-Content $report -Raw | ConvertFrom-Json
+        if (-not $diagnostic.passed -or -not $diagnostic.defaultDataDirectory) { throw 'Invalid default-directory diagnostics' }
+        if (-not (Test-Path $diagnostic.databasePath)) { throw 'Default database was not created' }
+        $diagnostic.databasePath = '$LOCALAPPDATA\io.github.t3ns4ki.SchoolHub\schoolhub.sqlite3'
+        $diagnostic | ConvertTo-Json -Depth 8 | Set-Content dist/windows-first-start.json -Encoding utf8
+    } finally {
+        $env:LOCALAPPDATA = $savedLocal
+        $env:PATH = $savedPath
+        & icacls $working /remove:d $env:USERNAME | Out-Null
+    }
+    Compress-Archive -Path "$bundle/*" -DestinationPath "dist/SchoolHub-$version-windows-x64.zip" -Force
+    $nsisRoot = Join-Path $testRoot 'nsis'
+    $nsisZip = Join-Path $testRoot 'nsis.zip'
+    Invoke-WebRequest 'https://prdownloads.sourceforge.net/nsis/nsis-3.12.zip?download' -OutFile $nsisZip
+    if ((Get-FileHash $nsisZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '56581f90db321581c5381193d796fffcf2d24b2f8fed2160a6c6a3baa67f2c4f') { throw 'NSIS checksum mismatch' }
+    Expand-Archive $nsisZip $nsisRoot
+    $compiler = Join-Path $nsisRoot 'nsis-3.12/makensis.exe'
+    $setup = Join-Path $project "dist/SchoolHub-Setup-$version-windows-x64.exe"
+    & $compiler "/DAPP_VERSION=$version" "/DPRODUCT_VERSION=$version.$buildNumber" "/DOUTPUT_FILE=$setup" "/DBUNDLE_DIR=$bundle" "/DICON_FILE=$project/windows/runner/resources/app_icon.ico" scripts/windows-installer.nsi
+    if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+    $installed = Join-Path $testRoot 'Installed App'
+    $setupProcess = Start-Process $setup -ArgumentList @('/S', "/D=$installed") -Wait -PassThru
+    if ($setupProcess.ExitCode -ne 0 -or -not (Test-Path "$installed/SchoolHub.exe")) { throw 'Per-user installer failed' }
+    $installReport = Join-Path $testRoot 'installed.json'
+    $process = Start-Process "$installed/SchoolHub.exe" -ArgumentList @('--self-test', "`"--self-test-report=$installReport`"") -WorkingDirectory $working -PassThru
+    if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'Installed app timed out' }
+    if (-not (Test-Path $installReport) -or -not ((Get-Content $installReport -Raw | ConvertFrom-Json).passed)) { throw 'Installed app self-test failed' }
+    Get-ChildItem dist -File | Where-Object { $_.Extension -in '.exe','.zip' } | ForEach-Object {
+        $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$hash  $($_.Name)" | Set-Content ($_.FullName + '.sha256') -Encoding ascii
+    }
+} finally {
+    Remove-Item Env:SCHOOLHUB_SQLITE_TEST_LIBRARY -ErrorAction SilentlyContinue
+    Pop-Location
+}

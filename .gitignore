@@ -1,0 +1,40 @@
+# Generated files and local toolchains
+.dart_tool/
+.flutter-plugins*
+**/build/
+**/ephemeral/
+**/.gradle/
+**/.cxx/
+**/.kotlin/
+.flatpak-builder/
+flatpak/repo/
+flatpak/stage/
+coverage/
+dist/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+# Local configuration and private signing material
+.env
+.env.*
+android/local.properties
+**/key.properties
+**/release.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+# User data and generated distribution files
+schoolhub.sqlite3*
+*.db-wal
+*.db-shm
+*.log
+*.apk
+*.aab
+*.flatpak
+*.zip
+*.tar.gz
+*.tar.xz
+*.bundle

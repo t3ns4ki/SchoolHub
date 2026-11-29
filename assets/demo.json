@@ -1,0 +1,1136 @@
+{
+  "schemaVersion": 1,
+  "profile": {
+    "name": "Алекс",
+    "school": "Демонстрационная школа",
+    "group": "9 А"
+  },
+  "subjects": [
+    {
+      "id": "algebra",
+      "name": "Алгебра",
+      "teacher": "А. С. Ким",
+      "color": 4282936133
+    },
+    {
+      "id": "geometry",
+      "name": "Геометрия",
+      "teacher": "А. С. Ким",
+      "color": 4286735514
+    },
+    {
+      "id": "kazakh",
+      "name": "Қазақ тілі",
+      "teacher": "М. Қ. Омарова",
+      "color": 4281957253
+    },
+    {
+      "id": "english",
+      "name": "English",
+      "teacher": "L. Wilson",
+      "color": 4288965170
+    },
+    {
+      "id": "physics",
+      "name": "Физика",
+      "teacher": "Д. А. Волков",
+      "color": 4283265441
+    },
+    {
+      "id": "history",
+      "name": "История Казахстана",
+      "teacher": "Е. Б. Садыков",
+      "color": 4288436836
+    },
+    {
+      "id": "biology",
+      "name": "Биология",
+      "teacher": "С. А. Нурланова",
+      "color": 4284776516
+    },
+    {
+      "id": "informatics",
+      "name": "Информатика",
+      "teacher": "И. В. Петров",
+      "color": 4285752738
+    }
+  ],
+  "marks": [
+    {
+      "id": "m-0-0",
+      "subject": "algebra",
+      "kind": "fo",
+      "score": 9,
+      "max": 10,
+      "date": "2026-11-14T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-0-1",
+      "subject": "algebra",
+      "kind": "fo",
+      "score": 8,
+      "max": 10,
+      "date": "2026-11-15T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-0-2",
+      "subject": "algebra",
+      "kind": "fo",
+      "score": 7,
+      "max": 10,
+      "date": "2026-11-16T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-0-3",
+      "subject": "algebra",
+      "kind": "fo",
+      "score": 6,
+      "max": 10,
+      "date": "2026-11-17T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-0-4",
+      "subject": "algebra",
+      "kind": "fo",
+      "score": 9,
+      "max": 10,
+      "date": "2026-11-18T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-0-5",
+      "subject": "algebra",
+      "kind": "sor",
+      "score": 18,
+      "max": 20,
+      "date": "2026-11-19T12:00:00",
+      "quarter": 2,
+      "comment": "Хорошо разобран ход решения."
+    },
+    {
+      "id": "m-0-6",
+      "subject": "algebra",
+      "kind": "soch",
+      "score": 27,
+      "max": 30,
+      "date": "2026-11-20T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-1-0",
+      "subject": "geometry",
+      "kind": "fo",
+      "score": 8,
+      "max": 10,
+      "date": "2026-11-14T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-1-1",
+      "subject": "geometry",
+      "kind": "fo",
+      "score": 7,
+      "max": 10,
+      "date": "2026-11-15T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-1-2",
+      "subject": "geometry",
+      "kind": "fo",
+      "score": 6,
+      "max": 10,
+      "date": "2026-11-16T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-1-3",
+      "subject": "geometry",
+      "kind": "fo",
+      "score": 9,
+      "max": 10,
+      "date": "2026-11-17T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-1-4",
+      "subject": "geometry",
+      "kind": "fo",
+      "score": 8,
+      "max": 10,
+      "date": "2026-11-18T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-1-5",
+      "subject": "geometry",
+      "kind": "sor",
+      "score": 17,
+      "max": 20,
+      "date": "2026-11-19T12:00:00",
+      "quarter": 2,
+      "comment": "Хорошо разобран ход решения."
+    },
+    {
+      "id": "m-1-6",
+      "subject": "geometry",
+      "kind": "soch",
+      "score": 26,
+      "max": 30,
+      "date": "2026-11-20T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-2-0",
+      "subject": "kazakh",
+      "kind": "fo",
+      "score": 7,
+      "max": 10,
+      "date": "2026-11-14T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-2-1",
+      "subject": "kazakh",
+      "kind": "fo",
+      "score": 6,
+      "max": 10,
+      "date": "2026-11-15T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-2-2",
+      "subject": "kazakh",
+      "kind": "fo",
+      "score": 9,
+      "max": 10,
+      "date": "2026-11-16T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-2-3",
+      "subject": "kazakh",
+      "kind": "fo",
+      "score": 8,
+      "max": 10,
+      "date": "2026-11-17T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-2-4",
+      "subject": "kazakh",
+      "kind": "fo",
+      "score": 7,
+      "max": 10,
+      "date": "2026-11-18T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-2-5",
+      "subject": "kazakh",
+      "kind": "sor",
+      "score": 16,
+      "max": 20,
+      "date": "2026-11-19T12:00:00",
+      "quarter": 2,
+      "comment": "Хорошо разобран ход решения."
+    },
+    {
+      "id": "m-2-6",
+      "subject": "kazakh",
+      "kind": "soch",
+      "score": 29,
+      "max": 30,
+      "date": "2026-11-20T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-3-0",
+      "subject": "english",
+      "kind": "fo",
+      "score": 6,
+      "max": 10,
+      "date": "2026-11-14T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-3-1",
+      "subject": "english",
+      "kind": "fo",
+      "score": 9,
+      "max": 10,
+      "date": "2026-11-15T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-3-2",
+      "subject": "english",
+      "kind": "fo",
+      "score": 8,
+      "max": 10,
+      "date": "2026-11-16T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-3-3",
+      "subject": "english",
+      "kind": "fo",
+      "score": 7,
+      "max": 10,
+      "date": "2026-11-17T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-3-4",
+      "subject": "english",
+      "kind": "fo",
+      "score": 6,
+      "max": 10,
+      "date": "2026-11-18T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-3-5",
+      "subject": "english",
+      "kind": "sor",
+      "score": 19,
+      "max": 20,
+      "date": "2026-11-19T12:00:00",
+      "quarter": 2,
+      "comment": "Хорошо разобран ход решения."
+    },
+    {
+      "id": "m-3-6",
+      "subject": "english",
+      "kind": "soch",
+      "score": 28,
+      "max": 30,
+      "date": "2026-11-20T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-4-0",
+      "subject": "physics",
+      "kind": "fo",
+      "score": 9,
+      "max": 10,
+      "date": "2026-11-14T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-4-1",
+      "subject": "physics",
+      "kind": "fo",
+      "score": 8,
+      "max": 10,
+      "date": "2026-11-15T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-4-2",
+      "subject": "physics",
+      "kind": "fo",
+      "score": 7,
+      "max": 10,
+      "date": "2026-11-16T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-4-3",
+      "subject": "physics",
+      "kind": "fo",
+      "score": 6,
+      "max": 10,
+      "date": "2026-11-17T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-4-4",
+      "subject": "physics",
+      "kind": "fo",
+      "score": 9,
+      "max": 10,
+      "date": "2026-11-18T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-4-5",
+      "subject": "physics",
+      "kind": "sor",
+      "score": 18,
+      "max": 20,
+      "date": "2026-11-19T12:00:00",
+      "quarter": 2,
+      "comment": "Хорошо разобран ход решения."
+    },
+    {
+      "id": "m-4-6",
+      "subject": "physics",
+      "kind": "soch",
+      "score": 27,
+      "max": 30,
+      "date": "2026-11-20T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-5-0",
+      "subject": "history",
+      "kind": "fo",
+      "score": 8,
+      "max": 10,
+      "date": "2026-11-14T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-5-1",
+      "subject": "history",
+      "kind": "fo",
+      "score": 7,
+      "max": 10,
+      "date": "2026-11-15T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-5-2",
+      "subject": "history",
+      "kind": "fo",
+      "score": 6,
+      "max": 10,
+      "date": "2026-11-16T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-5-3",
+      "subject": "history",
+      "kind": "fo",
+      "score": 9,
+      "max": 10,
+      "date": "2026-11-17T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-5-4",
+      "subject": "history",
+      "kind": "fo",
+      "score": 8,
+      "max": 10,
+      "date": "2026-11-18T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-5-5",
+      "subject": "history",
+      "kind": "sor",
+      "score": 17,
+      "max": 20,
+      "date": "2026-11-19T12:00:00",
+      "quarter": 2,
+      "comment": "Хорошо разобран ход решения."
+    },
+    {
+      "id": "m-5-6",
+      "subject": "history",
+      "kind": "soch",
+      "score": 26,
+      "max": 30,
+      "date": "2026-11-20T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-6-0",
+      "subject": "biology",
+      "kind": "fo",
+      "score": 7,
+      "max": 10,
+      "date": "2026-11-14T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-6-1",
+      "subject": "biology",
+      "kind": "fo",
+      "score": 6,
+      "max": 10,
+      "date": "2026-11-15T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-6-2",
+      "subject": "biology",
+      "kind": "fo",
+      "score": 9,
+      "max": 10,
+      "date": "2026-11-16T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-6-3",
+      "subject": "biology",
+      "kind": "fo",
+      "score": 8,
+      "max": 10,
+      "date": "2026-11-17T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-6-4",
+      "subject": "biology",
+      "kind": "fo",
+      "score": 7,
+      "max": 10,
+      "date": "2026-11-18T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-6-5",
+      "subject": "biology",
+      "kind": "sor",
+      "score": 16,
+      "max": 20,
+      "date": "2026-11-19T12:00:00",
+      "quarter": 2,
+      "comment": "Хорошо разобран ход решения."
+    },
+    {
+      "id": "m-6-6",
+      "subject": "biology",
+      "kind": "soch",
+      "score": 29,
+      "max": 30,
+      "date": "2026-11-20T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-7-0",
+      "subject": "informatics",
+      "kind": "fo",
+      "score": 6,
+      "max": 10,
+      "date": "2026-11-14T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-7-1",
+      "subject": "informatics",
+      "kind": "fo",
+      "score": 9,
+      "max": 10,
+      "date": "2026-11-15T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-7-2",
+      "subject": "informatics",
+      "kind": "fo",
+      "score": 8,
+      "max": 10,
+      "date": "2026-11-16T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-7-3",
+      "subject": "informatics",
+      "kind": "fo",
+      "score": 7,
+      "max": 10,
+      "date": "2026-11-17T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-7-4",
+      "subject": "informatics",
+      "kind": "fo",
+      "score": 6,
+      "max": 10,
+      "date": "2026-11-18T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    },
+    {
+      "id": "m-7-5",
+      "subject": "informatics",
+      "kind": "sor",
+      "score": 19,
+      "max": 20,
+      "date": "2026-11-19T12:00:00",
+      "quarter": 2,
+      "comment": "Хорошо разобран ход решения."
+    },
+    {
+      "id": "m-7-6",
+      "subject": "informatics",
+      "kind": "soch",
+      "score": 28,
+      "max": 30,
+      "date": "2026-11-20T12:00:00",
+      "quarter": 2,
+      "comment": ""
+    }
+  ],
+  "lessons": [
+    {
+      "id": "l-0-0",
+      "subject": "algebra",
+      "start": "2026-11-23T08:30:00",
+      "end": "2026-11-23T09:15:00",
+      "room": "201",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-0-1",
+      "subject": "geometry",
+      "start": "2026-11-23T09:30:00",
+      "end": "2026-11-23T10:15:00",
+      "room": "202",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-0-2",
+      "subject": "kazakh",
+      "start": "2026-11-23T10:30:00",
+      "end": "2026-11-23T11:15:00",
+      "room": "203",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-0-3",
+      "subject": "english",
+      "start": "2026-11-23T11:30:00",
+      "end": "2026-11-23T12:15:00",
+      "room": "204",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-0-4",
+      "subject": "physics",
+      "start": "2026-11-23T12:30:00",
+      "end": "2026-11-23T13:15:00",
+      "room": "205",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-1-0",
+      "subject": "geometry",
+      "start": "2026-11-24T08:30:00",
+      "end": "2026-11-24T09:15:00",
+      "room": "202",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-1-1",
+      "subject": "kazakh",
+      "start": "2026-11-24T09:30:00",
+      "end": "2026-11-24T10:15:00",
+      "room": "203",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-1-2",
+      "subject": "english",
+      "start": "2026-11-24T10:30:00",
+      "end": "2026-11-24T11:15:00",
+      "room": "204",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-1-3",
+      "subject": "physics",
+      "start": "2026-11-24T11:30:00",
+      "end": "2026-11-24T12:15:00",
+      "room": "205",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-1-4",
+      "subject": "history",
+      "start": "2026-11-24T12:30:00",
+      "end": "2026-11-24T13:15:00",
+      "room": "206",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-2-0",
+      "subject": "kazakh",
+      "start": "2026-11-25T08:30:00",
+      "end": "2026-11-25T09:15:00",
+      "room": "203",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-2-1",
+      "subject": "english",
+      "start": "2026-11-25T09:30:00",
+      "end": "2026-11-25T10:15:00",
+      "room": "204",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-2-2",
+      "subject": "physics",
+      "start": "2026-11-25T10:30:00",
+      "end": "2026-11-25T11:15:00",
+      "room": "205",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-2-3",
+      "subject": "history",
+      "start": "2026-11-25T11:30:00",
+      "end": "2026-11-25T12:15:00",
+      "room": "206",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-2-4",
+      "subject": "biology",
+      "start": "2026-11-25T12:30:00",
+      "end": "2026-11-25T13:15:00",
+      "room": "207",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-3-0",
+      "subject": "english",
+      "start": "2026-11-26T08:30:00",
+      "end": "2026-11-26T09:15:00",
+      "room": "204",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-3-1",
+      "subject": "physics",
+      "start": "2026-11-26T09:30:00",
+      "end": "2026-11-26T10:15:00",
+      "room": "205",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-3-2",
+      "subject": "history",
+      "start": "2026-11-26T10:30:00",
+      "end": "2026-11-26T11:15:00",
+      "room": "206",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-3-3",
+      "subject": "biology",
+      "start": "2026-11-26T11:30:00",
+      "end": "2026-11-26T12:15:00",
+      "room": "207",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-3-4",
+      "subject": "informatics",
+      "start": "2026-11-26T12:30:00",
+      "end": "2026-11-26T13:15:00",
+      "room": "208",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-4-0",
+      "subject": "physics",
+      "start": "2026-11-27T08:30:00",
+      "end": "2026-11-27T09:15:00",
+      "room": "205",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-4-1",
+      "subject": "history",
+      "start": "2026-11-27T09:30:00",
+      "end": "2026-11-27T10:15:00",
+      "room": "206",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-4-2",
+      "subject": "biology",
+      "start": "2026-11-27T10:30:00",
+      "end": "2026-11-27T11:15:00",
+      "room": "207",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-4-3",
+      "subject": "informatics",
+      "start": "2026-11-27T11:30:00",
+      "end": "2026-11-27T12:15:00",
+      "room": "208",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-4-4",
+      "subject": "algebra",
+      "start": "2026-11-27T12:30:00",
+      "end": "2026-11-27T13:15:00",
+      "room": "201",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-7-0",
+      "subject": "informatics",
+      "start": "2026-11-30T08:30:00",
+      "end": "2026-11-30T09:15:00",
+      "room": "208",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-7-1",
+      "subject": "algebra",
+      "start": "2026-11-30T09:30:00",
+      "end": "2026-11-30T10:15:00",
+      "room": "201",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-7-2",
+      "subject": "geometry",
+      "start": "2026-11-30T10:30:00",
+      "end": "2026-11-30T11:15:00",
+      "room": "202",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-7-3",
+      "subject": "kazakh",
+      "start": "2026-11-30T11:30:00",
+      "end": "2026-11-30T12:15:00",
+      "room": "203",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-7-4",
+      "subject": "english",
+      "start": "2026-11-30T12:30:00",
+      "end": "2026-11-30T13:15:00",
+      "room": "204",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-8-0",
+      "subject": "algebra",
+      "start": "2026-12-01T08:30:00",
+      "end": "2026-12-01T09:15:00",
+      "room": "201",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-8-1",
+      "subject": "geometry",
+      "start": "2026-12-01T09:30:00",
+      "end": "2026-12-01T10:15:00",
+      "room": "202",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-8-2",
+      "subject": "kazakh",
+      "start": "2026-12-01T10:30:00",
+      "end": "2026-12-01T11:15:00",
+      "room": "203",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-8-3",
+      "subject": "english",
+      "start": "2026-12-01T11:30:00",
+      "end": "2026-12-01T12:15:00",
+      "room": "204",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-8-4",
+      "subject": "physics",
+      "start": "2026-12-01T12:30:00",
+      "end": "2026-12-01T13:15:00",
+      "room": "205",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-9-0",
+      "subject": "geometry",
+      "start": "2026-12-02T08:30:00",
+      "end": "2026-12-02T09:15:00",
+      "room": "202",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-9-1",
+      "subject": "kazakh",
+      "start": "2026-12-02T09:30:00",
+      "end": "2026-12-02T10:15:00",
+      "room": "203",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-9-2",
+      "subject": "english",
+      "start": "2026-12-02T10:30:00",
+      "end": "2026-12-02T11:15:00",
+      "room": "204",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-9-3",
+      "subject": "physics",
+      "start": "2026-12-02T11:30:00",
+      "end": "2026-12-02T12:15:00",
+      "room": "205",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-9-4",
+      "subject": "history",
+      "start": "2026-12-02T12:30:00",
+      "end": "2026-12-02T13:15:00",
+      "room": "206",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-10-0",
+      "subject": "kazakh",
+      "start": "2026-12-03T08:30:00",
+      "end": "2026-12-03T09:15:00",
+      "room": "203",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-10-1",
+      "subject": "english",
+      "start": "2026-12-03T09:30:00",
+      "end": "2026-12-03T10:15:00",
+      "room": "204",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-10-2",
+      "subject": "physics",
+      "start": "2026-12-03T10:30:00",
+      "end": "2026-12-03T11:15:00",
+      "room": "205",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-10-3",
+      "subject": "history",
+      "start": "2026-12-03T11:30:00",
+      "end": "2026-12-03T12:15:00",
+      "room": "206",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-10-4",
+      "subject": "biology",
+      "start": "2026-12-03T12:30:00",
+      "end": "2026-12-03T13:15:00",
+      "room": "207",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-11-0",
+      "subject": "english",
+      "start": "2026-12-04T08:30:00",
+      "end": "2026-12-04T09:15:00",
+      "room": "204",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-11-1",
+      "subject": "physics",
+      "start": "2026-12-04T09:30:00",
+      "end": "2026-12-04T10:15:00",
+      "room": "205",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-11-2",
+      "subject": "history",
+      "start": "2026-12-04T10:30:00",
+      "end": "2026-12-04T11:15:00",
+      "room": "206",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-11-3",
+      "subject": "biology",
+      "start": "2026-12-04T11:30:00",
+      "end": "2026-12-04T12:15:00",
+      "room": "207",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    },
+    {
+      "id": "l-11-4",
+      "subject": "informatics",
+      "start": "2026-12-04T12:30:00",
+      "end": "2026-12-04T13:15:00",
+      "room": "208",
+      "homework": "Повторить тему урока и выполнить упражнения."
+    }
+  ],
+  "homework": [
+    {
+      "id": "h-0",
+      "subject": "algebra",
+      "title": "Решить уравнения: § 12, № 4–8",
+      "due": "2026-11-27T08:00:00",
+      "attachments": []
+    },
+    {
+      "id": "h-1",
+      "subject": "geometry",
+      "title": "Построить треугольник по трём сторонам",
+      "due": "2026-11-27T08:00:00",
+      "attachments": []
+    },
+    {
+      "id": "h-2",
+      "subject": "kazakh",
+      "title": "Мәтінді оқып, сұрақтарға жауап беру",
+      "due": "2026-11-28T08:00:00",
+      "attachments": []
+    },
+    {
+      "id": "h-3",
+      "subject": "english",
+      "title": "Read chapter 3 and write a short summary",
+      "due": "2026-11-28T08:00:00",
+      "attachments": []
+    },
+    {
+      "id": "h-4",
+      "subject": "physics",
+      "title": "Лабораторная работа: закон Ома",
+      "due": "2026-11-29T08:00:00",
+      "attachments": []
+    },
+    {
+      "id": "h-5",
+      "subject": "history",
+      "title": "Подготовить краткую хронологию",
+      "due": "2026-11-29T08:00:00",
+      "attachments": []
+    },
+    {
+      "id": "h-6",
+      "subject": "biology",
+      "title": "Нарисовать схему строения клетки",
+      "due": "2026-11-30T08:00:00",
+      "attachments": []
+    },
+    {
+      "id": "h-7",
+      "subject": "informatics",
+      "title": "Написать программу поиска максимума",
+      "due": "2026-11-30T08:00:00",
+      "attachments": []
+    }
+  ],
+  "events": [
+    {
+      "id": "e-0",
+      "title": "СОР · Квадратные уравнения",
+      "subject": "algebra",
+      "kind": "sor",
+      "date": "2026-11-30T09:00:00"
+    },
+    {
+      "id": "e-1",
+      "title": "СОЧ · Механика",
+      "subject": "physics",
+      "kind": "soch",
+      "date": "2026-12-01T09:00:00"
+    },
+    {
+      "id": "e-2",
+      "title": "Осенний научный клуб",
+      "subject": "",
+      "kind": "event",
+      "date": "2026-12-02T09:00:00"
+    },
+    {
+      "id": "e-3",
+      "title": "Школьная выставка",
+      "subject": "",
+      "kind": "event",
+      "date": "2026-12-03T09:00:00"
+    }
+  ],
+  "finalMarks": {
+    "algebra": {
+      "1": 5
+    },
+    "geometry": {
+      "1": 4
+    },
+    "kazakh": {
+      "1": 4
+    },
+    "english": {
+      "1": 5
+    },
+    "physics": {
+      "1": 4
+    },
+    "history": {
+      "1": 4
+    },
+    "biology": {
+      "1": 5
+    },
+    "informatics": {
+      "1": 4
+    }
+  }
+}

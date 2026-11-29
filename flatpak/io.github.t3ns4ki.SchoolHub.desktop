@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=SchoolHub
+GenericName=School diary
+GenericName[ru]=Электронный дневник
+GenericName[kk]=Электрондық күнделік
+Comment=An independent offline-first school diary for Linux
+Comment[ru]=Независимый электронный дневник для Linux
+Comment[kk]=Linux үшін тәуелсіз электрондық күнделік
+Exec=schoolhub
+Icon=io.github.t3ns4ki.SchoolHub
+Terminal=false
+Categories=Education;
+Keywords=School;Homework;Grades;Kundelik;
+StartupNotify=true
+StartupWMClass=io.github.t3ns4ki.SchoolHub
