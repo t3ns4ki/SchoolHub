@@ -73,6 +73,7 @@ void main() {
       await tester.pumpAndSettle();
       final effect = find.text('Liquid Glass');
       await tester.ensureVisible(effect);
+      await tester.pumpAndSettle();
       await tester.tap(effect);
       await tester.pumpAndSettle();
       expect(store.glassEffect, 'liquid');
