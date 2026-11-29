@@ -1,11 +1,7 @@
 # SchoolHub Android
 
-[Скачать готовое приложение](https://github.com/t3ns4ki/SchoolHub/releases/latest)
+[Скачать APK 0.2.1](https://github.com/t3ns4ki/SchoolHub/releases/download/v0.2.1/SchoolHub-0.2.1-android.apk)
 
-Android 7.0+. Скачай подписанный `SchoolHub-0.2.1-android.apk`; ARMv7, ARM64 и x86_64 находятся в одном файле. Неподписанные CI-артефакты для установки не подходят.
+Android 7.0+ · ARMv7, ARM64, x86_64.
 
-Сборка из корня: `./scripts/build-android.sh`, с приватными настройками ключа вне Git. Нативный runner: [android](../android/).
-
-Общий Flutter-код: [lib](../lib/). Все платформы используют один проект, без дублирования логики.
-
-[Проверки](https://github.com/t3ns4ki/SchoolHub/actions) · [Общий README](../README.md)
+[Исходники](../android/) · [Сборка](../docs/ANDROID.md) · [README](../README.md)
