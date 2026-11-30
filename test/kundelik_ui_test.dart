@@ -9,6 +9,8 @@ import 'package:schoolhub/data/kundelik.dart';
 import 'package:schoolhub/data/bilimclass_login_vault.dart';
 import 'package:schoolhub/data/database.dart';
 import 'package:schoolhub/main.dart';
+import 'package:schoolhub/ui/grades.dart';
+import 'package:schoolhub/ui/schedule.dart';
 
 class KundelikLoginStore extends AppStore {
   KundelikLoginStore() : super(const LocalDatabase('/unused'));
@@ -142,5 +144,92 @@ void main() {
       expect(store.refreshed, isTrue);
       expect(find.byType(AlertDialog), findsNothing);
     });
+  }
+  for (final language in ['ru', 'kk', 'en']) {
+    testWidgets(
+      'Kundelik educational records and unknown times remain readable at 320px in $language',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        tester.view.physicalSize = const Size(320, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final store = KundelikLoginStore()
+          ..language = language
+          ..animations = false
+          ..source = 'kundelik'
+          ..sourcePath = '1001'
+          ..diary = Diary(
+            name: 'Synthetic pupil',
+            school: 'Synthetic school',
+            group: '9 A',
+            subjects: [Subject('5001', 'Алгебра', '', 0xff486b45)],
+            marks: [],
+            lessons: [],
+            tasks: [],
+            events: [],
+            finalMarks: {},
+            reportedAssessments: [
+              ReportedAssessment(
+                'raw-1',
+                '5001',
+                'Mark5',
+                '5+',
+                null,
+                quarter: 2,
+              ),
+            ],
+            untimedLessons: [
+              UntimedLesson(
+                'unknown-1',
+                '5001',
+                DateUtils.dateOnly(DateTime.now()),
+                1,
+              ),
+            ],
+          );
+        addTearDown(store.dispose);
+        await tester.pumpWidget(SchoolHub(store: store));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('kundelik-profile-scope')),
+          findsNothing,
+        );
+        expect(find.textContaining(store.t('untilStart')), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('nav-grades')));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('reported-assessments')),
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byType(GradesPage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(find.textContaining('Mark5 · 5+'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byKey(const ValueKey('nav-schedule')));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.textContaining(store.t('lessonTimesUnavailable')).first,
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byType(SchedulePage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(
+          find.textContaining(store.t('lessonTimesUnavailable')),
+          findsWidgets,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 }
