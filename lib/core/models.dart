@@ -107,6 +107,62 @@ class SchoolEvent {
   };
 }
 
+/// Values whose type or denominator cannot safely enter the FO/SOR/SOCH formula.
+class ReportedAssessment {
+  final String id, subject, type, value, period;
+  final double? maximum;
+  final DateTime? date;
+  final int? quarter;
+  const ReportedAssessment(
+    this.id,
+    this.subject,
+    this.type,
+    this.value,
+    this.date, {
+    this.maximum,
+    this.quarter,
+    this.period = '',
+  });
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'subject': subject,
+    'type': type,
+    'value': value,
+    'date': date?.toIso8601String(),
+    'max': maximum,
+    'quarter': quarter,
+    'period': period,
+  };
+}
+
+/// Real lessons without authoritative clock times must not acquire fake durations.
+class UntimedLesson {
+  final String id, subject, room, homework, hours;
+  final DateTime date;
+  final int number;
+  final bool cancelled;
+  const UntimedLesson(
+    this.id,
+    this.subject,
+    this.date,
+    this.number, {
+    this.room = '',
+    this.homework = '',
+    this.hours = '',
+    this.cancelled = false,
+  });
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'subject': subject,
+    'date': date.toIso8601String(),
+    'number': number,
+    'room': room,
+    'homework': homework,
+    'hours': hours,
+    if (cancelled) 'cancelled': true,
+  };
+}
+
 class Diary {
   final String name, school, group;
   final List<Subject> subjects;
@@ -115,6 +171,9 @@ class Diary {
   final List<Task> tasks;
   final List<SchoolEvent> events;
   final Map<String, Map<String, int>> finalMarks;
+  final List<ReportedAssessment> reportedAssessments;
+  final List<UntimedLesson> untimedLessons;
+  final bool educationAvailable;
   const Diary({
     required this.name,
     required this.school,
@@ -125,6 +184,9 @@ class Diary {
     required this.tasks,
     required this.events,
     this.finalMarks = const {},
+    this.reportedAssessments = const [],
+    this.untimedLessons = const [],
+    this.educationAvailable = true,
   });
   Subject subject(String id) => subjects.firstWhere(
     (s) => s.id == id,
@@ -139,6 +201,13 @@ class Diary {
     'homework': tasks.map((t) => t.toJson()).toList(),
     'events': events.map((e) => e.toJson()).toList(),
     'finalMarks': finalMarks,
+    if (reportedAssessments.isNotEmpty)
+      'reportedAssessments': reportedAssessments
+          .map((r) => r.toJson())
+          .toList(),
+    if (untimedLessons.isNotEmpty)
+      'untimedLessons': untimedLessons.map((r) => r.toJson()).toList(),
+    if (!educationAvailable) 'educationAvailable': false,
   };
 
   /// Validates the entire document before any database write. No API payloads
@@ -348,6 +417,82 @@ class Diary {
         finals[entry.key]![q.key] = q.value as int;
       }
     }
+    final reported =
+        rows('reportedAssessments').map((j) {
+          final q = j['quarter'];
+          if (q != null && (q is! int || q < 1 || q > 4)) {
+            throw const FormatException('Invalid assessment period');
+          }
+          final maximum = j['max'] == null ? null : number(j, 'max');
+          if (maximum != null && maximum <= 0) {
+            throw const FormatException('Invalid assessment maximum');
+          }
+          return ReportedAssessment(
+            str(j, 'id'),
+            ref(j, optional: true),
+            str(j, 'type'),
+            str(j, 'value'),
+            j['date'] == null ? null : date(j, 'date'),
+            maximum: maximum,
+            quarter: q as int?,
+            period: str(j, 'period', optional: true),
+          );
+        }).toList()..sort(
+          (a, b) => a.date == null
+              ? (b.date == null ? 0 : 1)
+              : b.date == null
+              ? -1
+              : a.date!.compareTo(b.date!),
+        );
+    final untimed =
+        rows('untimedLessons').map((j) {
+          final n = j['number'];
+          final cancelled = j['cancelled'] ?? false;
+          if (cancelled is! bool) {
+            throw const FormatException('Invalid lesson status');
+          }
+          if (n is! int || n < 0 || n > 100) {
+            throw const FormatException('Invalid lesson number');
+          }
+          return UntimedLesson(
+            str(j, 'id'),
+            ref(j),
+            date(j, 'date'),
+            n,
+            room: str(j, 'room', optional: true),
+            homework: str(j, 'homework', optional: true),
+            hours: str(j, 'hours', optional: true),
+            cancelled: cancelled,
+          );
+        }).toList()..sort((a, b) {
+          final c = a.date.compareTo(b.date);
+          return c == 0 ? a.number.compareTo(b.number) : c;
+        });
+    final education = root['educationAvailable'] ?? true;
+    if (education is! bool) {
+      throw const FormatException('Invalid education capability');
+    }
+    if (marks
+            .map((m) => m.id)
+            .toSet()
+            .intersection(reported.map((m) => m.id).toSet())
+            .isNotEmpty ||
+        lessons
+            .map((m) => m.id)
+            .toSet()
+            .intersection(untimed.map((m) => m.id).toSet())
+            .isNotEmpty) {
+      throw const FormatException('Duplicate normalized records');
+    }
+    if (!education &&
+        (subjects.isNotEmpty ||
+            marks.isNotEmpty ||
+            reported.isNotEmpty ||
+            lessons.isNotEmpty ||
+            untimed.isNotEmpty ||
+            tasks.isNotEmpty)) {
+      throw const FormatException('Invalid profile-only snapshot');
+    }
     return Diary(
       name: str(p, 'name'),
       school: str(p, 'school'),
@@ -358,6 +503,9 @@ class Diary {
       tasks: tasks,
       events: events,
       finalMarks: finals,
+      reportedAssessments: reported,
+      untimedLessons: untimed,
+      educationAvailable: education,
     );
   }
 }

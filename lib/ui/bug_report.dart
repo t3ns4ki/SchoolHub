@@ -230,11 +230,14 @@ class _BugReportState extends State<_BugReport> {
                   key: const ValueKey('bug-diagnostics'),
                   contentPadding: EdgeInsets.zero,
                   title: Text(s.t('bugDiagnostics')),
-                  subtitle: Text(s.t('bugDiagnosticsHint')),
                   value: diagnostics,
                   onChanged: working
                       ? null
                       : (value) => setState(() => diagnostics = value),
+                ),
+                Text(
+                  s.t('bugDiagnosticsHint'),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 12),
                 if (s.supportEmail.isNotEmpty)

@@ -39,6 +39,7 @@ class KundelikLoginStore extends AppStore {
     diary = Diary.parse(
       jsonEncode({
         'schemaVersion': 1,
+        'educationAvailable': false,
         'profile': {
           'name': 'Вымышленный профиль',
           'school': 'Күнделік',

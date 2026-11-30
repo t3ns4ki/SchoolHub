@@ -68,10 +68,17 @@ class _SchoolLoginState extends State<_SchoolLogin> {
       final saved = await (kundelik
           ? s.savedKundelikLogin()
           : s.savedBilimclassLogin());
+      final choices = await s.persistenceChoices(widget.provider);
+      if (mounted && s.canRemember) {
+        rememberMe = choices.$1;
+        rememberPassword = choices.$1 && choices.$2;
+      }
       if (mounted && saved != null && s.canRemember) {
         login.text = saved.login;
         password.text = saved.password;
         hasSaved = true;
+        rememberMe = true;
+        rememberPassword = true;
       }
     } catch (_) {
       // Manual input remains available. Saving will report a locked OS vault.
@@ -234,6 +241,9 @@ class _SchoolLoginState extends State<_SchoolLogin> {
                             setState(() => working = true);
                             try {
                               await s.unlockStorage();
+                              if (login.text.isEmpty && password.text.isEmpty) {
+                                await loadSaved();
+                              }
                             } catch (e) {
                               if (mounted) {
                                 setState(() => error = s.errorText(e));

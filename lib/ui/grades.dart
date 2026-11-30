@@ -20,7 +20,7 @@ class _GradesPageState extends State<GradesPage> {
   @override
   Widget build(BuildContext context) {
     final s = widget.store, d = s.diary!;
-    if (s.source == 'kundelik') {
+    if (s.source == 'kundelik' && !d.educationAvailable) {
       return ListView(
         children: [
           const SizedBox(height: 20),
@@ -32,8 +32,15 @@ class _GradesPageState extends State<GradesPage> {
     final visible = d.subjects
         .where((sub) => subject == null || sub.id == subject)
         .toList();
+    final reported = d.reportedAssessments
+        .where(
+          (m) =>
+              (subject == null || m.subject == subject) &&
+              (m.quarter == null || m.quarter == quarter),
+        )
+        .toList();
     return ListView.builder(
-      itemCount: visible.length + 1,
+      itemCount: visible.length + 1 + (reported.isEmpty ? 0 : 1),
       itemBuilder: (context, i) {
         if (i == 0) {
           return Column(
@@ -108,6 +115,60 @@ class _GradesPageState extends State<GradesPage> {
             ],
           );
         }
+        if (i > visible.length) {
+          return SectionCard(
+            s.t('otherAssessments'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.t('assessmentExcluded')),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: reported.length < 4 ? reported.length * 104.0 : 400,
+                  child: ListView.builder(
+                    key: const ValueKey('reported-assessments'),
+                    itemCount: reported.length,
+                    itemBuilder: (context, index) {
+                      final mark = reported[index],
+                          known = mark.subject.isNotEmpty;
+                      final numeric = double.tryParse(mark.value);
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: known
+                            ? SubjectDot(d.subject(mark.subject))
+                            : const Icon(Icons.fact_check_outlined),
+                        title: Text(
+                          known
+                              ? d.subject(mark.subject).name
+                              : s.t('subjectUnavailable'),
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${mark.type == 'SummaryPercent' ? s.t('sourceProgress') : mark.type} · ${mark.value}${mark.maximum == null ? '' : ' / ${points(mark.maximum!)}'}',
+                            ),
+                            if (mark.period.isNotEmpty) Text(mark.period),
+                            if (mark.date != null)
+                              Text(dateLabel(mark.date!, s)),
+                            if (numeric != null &&
+                                numeric.isFinite &&
+                                numeric >= 0 &&
+                                mark.maximum != null &&
+                                numeric <= mark.maximum!)
+                              Text(
+                                '${(numeric / mark.maximum! * 100).toStringAsFixed(1)}%',
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
         final sub = visible[i - 1];
         final marks = d.marks
             .where(
@@ -137,7 +198,10 @@ class _GradesPageState extends State<GradesPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                GradeBreakdown(result: result, store: s),
+                if (marks.isNotEmpty)
+                  GradeBreakdown(result: result, store: s)
+                else if (reported.any((m) => m.subject == sub.id))
+                  Text(s.t('assessmentExcluded')),
                 const SizedBox(height: 16),
                 if (finalMark != null)
                   Padding(
@@ -148,7 +212,13 @@ class _GradesPageState extends State<GradesPage> {
                     ),
                   ),
                 if (marks.isEmpty)
-                  EmptyState(s.t('noMarks'))
+                  EmptyState(
+                    s.t(
+                      reported.any((m) => m.subject == sub.id)
+                          ? 'noFormulaMarks'
+                          : 'noMarks',
+                    ),
+                  )
                 else ...[
                   for (final k in MarkKind.values.where(
                     (k) => kind == null || k == kind,

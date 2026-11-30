@@ -126,8 +126,33 @@ class BugReportDraft {
     };
     if (safe.isNotEmpty) {
       lines.add(t('bugDiagnostics'));
+      const labels = {
+        'version': 'versionLabel',
+        'os': 'osLabel',
+        'language': 'language',
+        'design': 'design',
+        'theme': 'theme',
+        'animations': 'animations',
+      };
       for (final row in safe.entries) {
-        lines.add('${row.key}: ${redactBugText(row.value)}');
+        final value = switch (row.key) {
+          'os' => switch (row.value) {
+            'linux' => 'Linux',
+            'windows' => 'Windows',
+            _ => 'Android',
+          },
+          'design' =>
+            row.value == 'liquidGlass'
+                ? 'Transparent'
+                : 'Material 3 Expressive',
+          'theme' => t(row.value),
+          'animations' => t(
+            row.value == 'true' ? 'enabledLabel' : 'disabledLabel',
+          ),
+          'language' => row.value.toUpperCase(),
+          _ => row.value,
+        };
+        lines.add('${t(labels[row.key]!)}: $value');
       }
     }
     return lines.join('\n');

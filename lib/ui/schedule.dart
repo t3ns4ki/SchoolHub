@@ -19,7 +19,7 @@ class _SchedulePageState extends State<SchedulePage> {
   @override
   Widget build(BuildContext context) {
     final s = widget.store, d = s.diary!;
-    if (s.source == 'kundelik') {
+    if (s.source == 'kundelik' && !d.educationAvailable) {
       return ListView(
         children: [
           const SizedBox(height: 20),
@@ -149,92 +149,123 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 
   Widget _day(DateTime day, List<Lesson> lessons, AppStore s) {
-    if (lessons.isEmpty) {
+    final untimed = s.diary!.untimedLessons
+        .where((l) => sameDay(l.date, day))
+        .toList();
+    if (lessons.isEmpty && untimed.isEmpty) {
       return EmptyState(
         s.t(s.source == 'bilimclass' ? 'bilimNoLessons' : 'noLessons'),
       );
     }
     return Column(
-      children: lessons.map((lesson) {
-        final subject = s.diary!.subject(lesson.subject);
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => lessonDialog(context, lesson, s),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 4,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: SubjectRegistry.resolve(
-                          subject.name,
-                        ).readableColor(Theme.of(context).brightness),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: 46,
-                      child: Column(
-                        children: [
-                          Text(
-                            timeLabel(lesson.start),
-                            style: const TextStyle(fontWeight: FontWeight.w500),
-                          ),
-                          Text(
-                            timeLabel(lesson.end),
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SubjectDot(subject, size: 32),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
+      children: [
+        ...lessons.map((lesson) {
+          final subject = s.diary!.subject(lesson.subject);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => lessonDialog(context, lesson, s),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 4,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: SubjectRegistry.resolve(
                             subject.name,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${s.t('room')} ${lesson.room}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          if (subject.teacher.isNotEmpty)
+                          ).readableColor(Theme.of(context).brightness),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 46,
+                        child: Column(
+                          children: [
                             Text(
-                              subject.teacher,
-                              style: Theme.of(context).textTheme.bodySmall,
+                              timeLabel(lesson.start),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
-                          if (lesson.start.isBefore(DateTime.now()) &&
-                              lesson.end.isAfter(DateTime.now()))
                             Text(
-                              s.t('now'),
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
+                              timeLabel(lesson.end),
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SubjectDot(subject, size: 32),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              subject.name,
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                        ],
+                            const SizedBox(height: 4),
+                            Text(
+                              '${s.t('room')} ${lesson.room}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            if (subject.teacher.isNotEmpty)
+                              Text(
+                                subject.teacher,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            if (lesson.start.isBefore(DateTime.now()) &&
+                                lesson.end.isAfter(DateTime.now()))
+                              Text(
+                                s.t('now'),
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
+          );
+        }),
+        for (final lesson in untimed)
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(vertical: 8),
+            leading: SubjectDot(s.diary!.subject(lesson.subject)),
+            title: Text(s.diary!.subject(lesson.subject).name),
+            subtitle: Text(
+              '${s.t('lessonNumber')} ${lesson.number} · ${lesson.cancelled
+                  ? s.t('lessonCancelled')
+                  : lesson.hours.isNotEmpty
+                  ? lesson.hours
+                  : s.t('lessonTimesUnavailable')}${lesson.room.isEmpty ? '' : ' · ${lesson.room}'}',
+            ),
+            onTap: () => showInfo(
+              context,
+              s.diary!.subject(lesson.subject).name,
+              Text(
+                lesson.homework.isNotEmpty
+                    ? lesson.homework
+                    : s.t('lessonTimesUnavailable'),
+              ),
+            ),
           ),
-        );
-      }).toList(),
+      ],
     );
   }
 }

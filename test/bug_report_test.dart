@@ -27,7 +27,7 @@ void main() {
           'path': '/home/synthetic/private',
         },
       ).render();
-      expect(withDiagnostics, contains('os: linux'));
+      expect(withDiagnostics, contains('ОС: Linux'));
       for (final value in [
         'secret-user-name',
         'synthetic-private-id',

@@ -14,7 +14,7 @@ class Dashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = store, d = s.diary!;
-    if (s.source == 'kundelik') {
+    if (s.source == 'kundelik' && !d.educationAvailable) {
       return ListView(
         children: [
           const SizedBox(height: 20),
@@ -50,6 +50,9 @@ class Dashboard extends StatelessWidget {
     }
     final now = DateTime.now();
     final today = d.lessons.where((l) => sameDay(l.start, now)).toList();
+    final untimedToday = d.untimedLessons
+        .where((l) => sameDay(l.date, now))
+        .toList();
     final recent = d.marks.reversed.take(4).toList();
     final tasks = s.tasks.where((t) => !s.isDone(t.id)).take(3).toList();
     final events = d.events
@@ -76,10 +79,24 @@ class Dashboard extends StatelessWidget {
           onPressed: () => navigate(1),
           icon: const Icon(Icons.arrow_forward),
         ),
-        child: today.isEmpty
+        child: today.isEmpty && untimedToday.isEmpty
             ? EmptyState(s.t('noLessons'))
             : Column(
                 children: [
+                  for (final l in untimedToday.take(6))
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: SubjectDot(d.subject(l.subject)),
+                      title: Text(d.subject(l.subject).name),
+                      subtitle: Text(
+                        l.cancelled
+                            ? s.t('lessonCancelled')
+                            : l.hours.isNotEmpty
+                            ? l.hours
+                            : s.t('lessonTimesUnavailable'),
+                      ),
+                      onTap: () => navigate(1),
+                    ),
                   for (final l in today.take(6))
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -353,8 +370,19 @@ class _NextLessonCardState extends State<NextLessonCard> {
         .where((l) => l.end.isAfter(now))
         .firstOrNull;
     final scheme = Theme.of(context).colorScheme;
-    if (lesson == null) {
-      return SectionCard(s.t('next'), child: EmptyState(s.t('noLessons')));
+    final unknown = s.diary!.untimedLessons.any(
+      (l) =>
+          !l.cancelled &&
+          !l.date.isBefore(DateUtils.dateOnly(now)) &&
+          (lesson == null || !l.date.isAfter(DateUtils.dateOnly(lesson.start))),
+    );
+    if (lesson == null || (unknown && !lesson.start.isBefore(now))) {
+      return SectionCard(
+        s.t('next'),
+        child: EmptyState(
+          s.t(unknown ? 'lessonTimesUnavailable' : 'noLessons'),
+        ),
+      );
     }
     final current = lesson.start.isBefore(now);
     final diff = (current ? lesson.end : lesson.start).difference(now);

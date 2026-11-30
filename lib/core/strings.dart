@@ -15,10 +15,15 @@ const _text = <String, List<String>>{
     "Сеанс аяқталғаннан кейін қайта кіруге рұқсат беру. Құпиясөз тек осы құрылғыда шифрланып сақталады.",
     "Allow sign-in again after the session expires. The password stays encrypted on this device only.",
   ],
+  "sessionOnlyTitle": [
+    "Данные только до закрытия",
+    "Деректер қолданба жабылғанша ғана",
+    "Data lasts until the app closes",
+  ],
   "sessionOnlyHint": [
-    "Системное хранилище недоступно или заблокировано. Вход возможен без сохранения между запусками. Мастер-пароль SchoolHub не нужен.",
-    "Жүйелік қойма қолжетімсіз немесе құлыптаулы. Деректерді сақтамай кіруге болады. SchoolHub мастер-құпиясөзі қажет емес.",
-    "System storage is unavailable or locked. You can sign in without saving between launches. No SchoolHub master password is required.",
+    "Системное хранилище недоступно или заблокировано. Вход возможен, но новые оценки, кэш и личные задания останутся только в памяти до закрытия приложения. Ранее зашифрованные данные сохранятся. Мастер-пароль SchoolHub не нужен.",
+    "Жүйелік қойма қолжетімсіз немесе құлыптаулы. Кіруге болады, бірақ жаңа бағалар, кэш және жеке тапсырмалар қолданба жабылғанша ғана жадта қалады. Бұрын шифрланған деректер сақталады. SchoolHub мастер-құпиясөзі қажет емес.",
+    "System storage is unavailable or locked. You can sign in, but new grades, cache and personal tasks stay in memory only until the app closes. Previously encrypted data is preserved. No SchoolHub master password is required.",
   ],
   "unlockStorage": [
     "Разблокировать системное хранилище",
@@ -162,9 +167,9 @@ const _text = <String, List<String>>{
     "Additional details",
   ],
   "bugDiagnostics": [
-    "Добавить обезличенную техническую информацию",
-    "Иесіздендірілген техникалық ақпаратты қосу",
-    "Include anonymous technical information",
+    "Добавить технические сведения",
+    "Техникалық мәліметтерді қосу",
+    "Include technical details",
   ],
   "bugDiagnosticsHint": [
     "Только версия, ОС, язык, тема и настройки анимации. Без профиля, оценок, путей, логов и идентификаторов.",
@@ -236,6 +241,47 @@ const _text = <String, List<String>>{
     'Использовать адрес',
     'Мекенжайды қолдану',
     'Use this address',
+  ],
+  "kundelikUpgradeSession": [
+    "Сохранённая сессия разрешает только профиль. Войди заново, чтобы разрешить загрузку учебных данных.",
+    "Сақталған сеанс тек профильге рұқсат береді. Оқу деректерін жүктеу үшін қайта кіріңіз.",
+    "This saved session only permits profile access. Sign in again to grant educational access.",
+  ],
+  "otherAssessments": [
+    "Другие оценки из дневника",
+    "Күнделіктегі басқа бағалар",
+    "Other diary assessments",
+  ],
+  "assessmentExcluded": [
+    "Эти оценки показаны как в источнике и не включены в формулу ФО 25% + СОР 25% + СОЧ 50% без подтверждённого типа, максимума и четверти.",
+    "Бұл бағалар дереккөздегідей көрсетіледі. Түрі, ең жоғары балы және тоқсаны расталмайынша ҚБ 25% + БЖБ 25% + ТЖБ 50% формуласына қосылмайды.",
+    "These values are shown as reported. They are excluded from FO 25% + SOR 25% + SOCH 50% unless their type, maximum and quarter are known.",
+  ],
+  "subjectUnavailable": [
+    "Предмет не указан источником",
+    "Дереккөзде пән көрсетілмеген",
+    "Subject not supplied by the source",
+  ],
+  "lessonTimesUnavailable": [
+    "Время урока не указано источником",
+    "Дереккөзде сабақ уақыты көрсетілмеген",
+    "Lesson time is not supplied by the source",
+  ],
+  "lessonNumber": ["Урок", "Сабақ", "Lesson"],
+  "lessonCancelled": ["Отменён", "Болдырылмады", "Cancelled"],
+  'osLabel': ['ОС', 'ОЖ', 'OS'],
+  'versionLabel': ['Версия', 'Нұсқа', 'Version'],
+  'enabledLabel': ['Включено', 'Қосулы', 'Enabled'],
+  'disabledLabel': ['Выключено', 'Өшірулі', 'Disabled'],
+  'sourceProgress': [
+    'Успеваемость в платформе',
+    'Платформадағы үлгерім',
+    'Platform performance',
+  ],
+  'noFormulaMarks': [
+    'Нет оценок для расчёта по этой формуле',
+    'Бұл формула бойынша есептелетін бағалар жоқ',
+    'No assessments for this formula',
   ],
   'expressiveHint': [
     'Выразительные цвета, контрастные формы и пружинные движения.',
@@ -378,15 +424,15 @@ const _text = <String, List<String>>{
   ],
   'kundelikSignIn': ['Войти', 'Кіру', 'Sign in'],
   'kundelik': ["Күнделік", "Күнделік", "Kundelik"],
-  'kundelikLoginHint': [
-    "Вход напрямую в Күнделік по протоколу KunAPIPy. Логин и пароль сохраняются только в защищённом хранилище этого устройства. Сейчас загружается только имя профиля; оценки, расписание и задания ещё не синхронизируются.",
-    "KunAPIPy хаттамасы арқылы Күнделікке тікелей кіру. Логин мен құпиясөз тек құрылғының қорғалған қоймасында сақталады. Әзірше тек профиль аты жүктеледі; бағалар, кесте және тапсырмалар синхрондалмайды.",
-    "Sign in directly to Kundelik using the KunAPIPy protocol. Credentials are saved only in this device’s secure storage. Currently loads the profile name only; grades, timetable and homework are not synchronized yet.",
+  "kundelikLoginHint": [
+    "Вход напрямую в Күнделік по совместимому протоколу KunAPIPy. SchoolHub запрашивает профиль и учебные данные. Сохранять сессию и пароль можно только по твоему выбору, локально и в зашифрованном виде.",
+    "KunAPIPy үйлесімді хаттамасы арқылы Күнделікке тікелей кіру. SchoolHub профиль мен оқу деректерін сұрайды. Сеанс пен құпиясөз тек өз таңдауыңызбен құрылғыда шифрланып сақталады.",
+    "Sign in directly to Күнделік using the KunAPIPy-compatible protocol. SchoolHub requests your profile and educational data. Session and password saving is optional, local and encrypted.",
   ],
-  'kundelikScopeHint': [
-    "Күнделік: подключён только профиль. Оценки, расписание и домашние задания ещё не загружаются.",
-    "Күнделік: тек профиль қосылған. Бағалар, кесте және үй тапсырмалары әзірше жүктелмейді.",
-    "Kundelik: profile only. Grades, timetable and homework are not loaded yet.",
+  "kundelikScopeHint": [
+    "Учебные данные для этого профиля недоступны: нужен профиль ученика с активной школьной группой. Можно пользоваться личными заданиями или войти другим аккаунтом.",
+    "Бұл профиль үшін оқу деректері қолжетімсіз: белсенді мектеп тобы бар оқушы профилі қажет. Жеке тапсырмаларды пайдалануға немесе басқа тіркелгіге кіруге болады.",
+    "Educational data is unavailable for this profile: an active pupil membership is required. You can use personal tasks or sign in with another account.",
   ],
   'kundelikSyncHint': [
     "Обновляет имя профиля Күнделік. После перезапуска повторно входит через сохранённые данные. Оценки и расписание пока не синхронизируются.",

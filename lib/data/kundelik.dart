@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import '../core/app_info.dart';
+import 'kundelik_diary.dart';
 import '../core/failures.dart';
 import '../core/models.dart';
 import 'safe_input.dart';
@@ -25,7 +28,8 @@ typedef KundelikTransport =
     );
 
 /// Dart adaptation of Bs0Dd/KunAPIPy, commit 3dba3d3 (Unlicense).
-/// Only authorization and the authenticated user's profile are implemented.
+/// Educational fields follow the official Partners API 2.0 schema. Only the
+/// authenticated pupil's memberships and person-scoped records are requested.
 /// No browser scraping, Python runtime, proxy server or third-party requests.
 class KundelikClient implements DiaryAccountClient {
   // Public compatibility parameters published by KunAPIPy, not user secrets.
@@ -43,10 +47,16 @@ class KundelikClient implements DiaryAccountClient {
   final KundelikTransport? transport;
   final DateTime Function() clock;
   String? _access, _account;
-  bool _closed = false;
+  bool _closed = false, _educationScope = false;
+  int _received = 0;
+  final Future<void> Function(Duration) pause;
   DateTime? _retryAfter;
-  KundelikClient({this.transport, DateTime Function()? clock})
-    : clock = clock ?? DateTime.now;
+  KundelikClient({
+    this.transport,
+    DateTime Function()? clock,
+    Future<void> Function(Duration)? pause,
+  }) : clock = clock ?? DateTime.now,
+       pause = pause ?? Future<void>.delayed;
 
   @override
   bool get authenticated => !_closed && _access != null && _account != null;
@@ -71,20 +81,57 @@ class KundelikClient implements DiaryAccountClient {
     return Duration(seconds: (seconds ?? fallback).clamp(10, 86400));
   }
 
-  Future<Map<String, dynamic>> _request({Map<String, dynamic>? body}) async {
+  Future<dynamic> _request({
+    Map<String, dynamic>? body,
+    String? path,
+    Map<String, dynamic>? query,
+  }) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await _requestOnce(body: body, path: path, query: query);
+      } on KundelikFailure catch (error) {
+        // Password submissions and HTTP errors are never automatically repeated.
+        if (body != null ||
+            attempt != 0 ||
+            error.key != 'kundelikNetwork' ||
+            _closed) {
+          rethrow;
+        }
+        await pause(const Duration(seconds: 1));
+      }
+    }
+    throw failure('Network');
+  }
+
+  Future<dynamic> _requestOnce({
+    Map<String, dynamic>? body,
+    String? path,
+    Map<String, dynamic>? query,
+  }) async {
     if (_closed) throw failure('Cancelled');
     if (_retryAfter != null && clock().isBefore(_retryAfter!)) {
       throw failure('RateLimited', delay: _retryAfter!.difference(clock()));
     }
-    // Both paths and the HTTPS authority are fixed, never taken from API input.
+    // Credentials have one fixed destination. Educational paths are constructed
+    // from validated self-membership IDs; the authority never comes from input.
+    final endpoint = body != null
+        ? '/v2/authorizations/bycredentials'
+        : path ?? '/v2/users/me';
+    if (!endpoint.startsWith('/v2/') ||
+        endpoint.contains('..') ||
+        endpoint.contains(RegExp(r'[\x00-\x20]'))) {
+      throw failure('Response');
+    }
+    final maximum = path == null ? 1024 * 1024 : 8 * 1024 * 1024;
     final uri = Uri.https(
       'api.kundelik.kz',
-      body == null ? '/v2/users/me' : '/v2/authorizations/bycredentials',
+      endpoint,
+      body == null ? query : null,
     );
     final headers = <String, String>{
       'Accept': 'application/json',
       'Content-Type': 'application/json',
-      'User-Agent': 'SchoolHub/0.2',
+      'User-Agent': 'SchoolHub/${AppInfo.build}',
       if (body == null && _access != null) 'Access-Token': _access!,
     };
     HttpClientRequest? active;
@@ -124,7 +171,7 @@ class KundelikClient implements DiaryAccountClient {
         if (status == 200) {
           result = KundelikResponse(
             status,
-            utf8.decode(await readBoundedBytes(response, maximum: 1024 * 1024)),
+            utf8.decode(await readBoundedBytes(response, maximum: maximum)),
             retryAfter: retry,
           );
         } else {
@@ -149,20 +196,30 @@ class KundelikClient implements DiaryAccountClient {
         _retryAfter = clock().add(delay);
         throw failure('Service', delay: delay);
       }
-      final decoded = decodeBoundedJson(
-        result.body,
-        maximum: 1024 * 1024,
-        depthLimit: 32,
-      );
-      if (decoded is! Map<String, dynamic>) throw failure('Response');
-      final type = decoded['type'];
-      if (type == 'authorizationFailed') {
-        throw failure(body == null ? 'SessionExpired' : 'BadLogin');
+      final bytes = utf8.encode(result.body).length;
+      _received += bytes;
+      if (bytes > maximum || _received > 32 * 1024 * 1024) {
+        throw failure('Response');
       }
-      if (type == 'apiServerError' || type == 'apiUnknownError') {
-        throw failure('Service', delay: const Duration(seconds: 30));
+      final raw = result.body;
+      final decoded = bytes > 128 * 1024
+          ? await Isolate.run(
+              () => decodeBoundedJson(raw, maximum: maximum, depthLimit: 48),
+            )
+          : decodeBoundedJson(raw, maximum: maximum, depthLimit: 48);
+      if (decoded is! Map<String, dynamic> && decoded is! List) {
+        throw failure('Response');
       }
-      if (type == 'parameterInvalid') throw failure('Response');
+      if (decoded is Map<String, dynamic>) {
+        final type = decoded['type'];
+        if (type == 'authorizationFailed') {
+          throw failure(body == null ? 'SessionExpired' : 'BadLogin');
+        }
+        if (type == 'apiServerError' || type == 'apiUnknownError') {
+          throw failure('Service', delay: const Duration(seconds: 30));
+        }
+        if (type == 'parameterInvalid') throw failure('Response');
+      }
       succeeded = true;
       return decoded;
     } on KundelikFailure {
@@ -210,12 +267,13 @@ class KundelikClient implements DiaryAccountClient {
     final label = name.isNotEmpty
         ? name
         : _text(user['shortName'], required: true);
-    // No invented grades, classes, timetables or homework. Only this self-profile
-    // endpoint is consumed until their independent response schemas are supported.
+    // A non-student or a profile without educational memberships stays explicitly
+    // profile-only. Missing school data is never replaced with demonstration data.
     return Diary.parse(
       jsonEncode({
         'schemaVersion': 1,
-        'profile': {'name': label, 'school': 'Күнделік', 'group': '—'},
+        'profile': {'name': label, 'school': '—', 'group': '—'},
+        'educationAvailable': false,
         'subjects': [],
         'marks': [],
         'lessons': [],
@@ -242,14 +300,16 @@ class KundelikClient implements DiaryAccountClient {
     }
     _access = null;
     _account = null;
+    _received = 0;
     final result = await _request(
       body: {
         'client_id': _clientId, 'client_secret': _clientSecret,
         'username': username.trim(), 'password': password,
-        // The profile integration does not request messages, files or relatives.
-        'scope': 'CommonInfo',
+        // No messages, contact details, friends, files, wall or avatar scope.
+        'scope': 'CommonInfo,EducationalInfo',
       },
     );
+    if (result is! Map<String, dynamic>) throw failure('Response');
     final token = result['accessToken'];
     if (token is! String ||
         token.isEmpty ||
@@ -260,7 +320,9 @@ class KundelikClient implements DiaryAccountClient {
     _access = token;
     try {
       final user = await _request();
+      if (user is! Map<String, dynamic>) throw failure('Response');
       _account = _identity(user);
+      _educationScope = true;
       _profile(user);
     } catch (_) {
       _access = null;
@@ -272,7 +334,22 @@ class KundelikClient implements DiaryAccountClient {
   @override
   Future<Diary> refresh() async {
     if (!authenticated) throw failure('SessionExpired');
-    return _profile(await _request());
+    _received = 0;
+    final user = await _request();
+    if (user is! Map<String, dynamic>) throw failure('Response');
+    final profile = _profile(user);
+    if (user['personId_str'] == null && user['personId'] == null) {
+      return profile;
+    }
+    if (!_educationScope) throw failure('UpgradeSession');
+    return KundelikDiaryLoader(
+      (path, [query]) async {
+        await pause(const Duration(milliseconds: 400));
+        return _request(path: path, query: query);
+      },
+      failure,
+      clock(),
+    ).load(user, profile);
   }
 
   @override
@@ -280,7 +357,8 @@ class KundelikClient implements DiaryAccountClient {
     if (!authenticated) throw failure('SessionExpired');
     return {
       'provider': 'kundelik',
-      'version': 1,
+      'version': 2,
+      'educationScope': _educationScope,
       'accountKey': _account,
       'access': _access,
     };
@@ -288,7 +366,9 @@ class KundelikClient implements DiaryAccountClient {
 
   @override
   void restoreSession(Map<String, dynamic> value) {
-    if (_closed || value['provider'] != 'kundelik' || value['version'] != 1) {
+    if (_closed ||
+        value['provider'] != 'kundelik' ||
+        !{1, 2}.contains(value['version'])) {
       throw failure('Response');
     }
     final account = _identity({'id': value['accountKey']}),
@@ -300,6 +380,7 @@ class KundelikClient implements DiaryAccountClient {
       throw failure('Response');
     }
     _account = account;
+    _educationScope = value['version'] == 2 && value['educationScope'] == true;
     _access = token;
   }
 

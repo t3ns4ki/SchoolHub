@@ -12,7 +12,12 @@ Future<void> showSchoolProfile(BuildContext context, AppStore store) =>
         builder: (dialogContext, _) => Dialog(
           child: SizedBox(
             width: 800,
-            height: MediaQuery.sizeOf(dialogContext).height * .84,
+            height: MediaQuery.sizeOf(dialogContext).width >= 760
+                ? (MediaQuery.sizeOf(dialogContext).height * .84).clamp(
+                    0.0,
+                    560.0,
+                  )
+                : MediaQuery.sizeOf(dialogContext).height * .84,
             child: _ProfileContent(
               store: store,
               onLogin: (provider) async {
@@ -111,7 +116,13 @@ class _ProfileContentState extends State<_ProfileContent> {
           child: LayoutBuilder(
             builder: (context, box) {
               final cards = [
-                for (final provider in ['kundelik', 'bilimclass'])
+                for (final provider in [
+                  s.lastProvider,
+                  ...[
+                    'kundelik',
+                    'bilimclass',
+                  ].where((p) => p != s.lastProvider),
+                ])
                   _PlatformCard(
                     store: s,
                     enabled: !working,

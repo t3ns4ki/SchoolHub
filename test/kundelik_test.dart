@@ -72,7 +72,7 @@ void main() {
       expect(auth.$2.containsKey('Access-Token'), isFalse);
       expect(auth.$3!['username'], 'synthetic-student');
       expect(auth.$3!['password'], 'synthetic-password');
-      expect(auth.$3!['scope'], 'CommonInfo');
+      expect(auth.$3!['scope'], 'CommonInfo,EducationalInfo');
       expect(auth.$3!['client_id'], isNotEmpty);
       expect(auth.$3!['client_secret'], isNotEmpty);
       for (final r in f.requests.skip(1)) {

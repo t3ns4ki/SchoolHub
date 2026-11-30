@@ -148,6 +148,13 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
           );
   }
 
+  Future<(bool, bool)> persistenceChoices(String provider) async {
+    if (db is! WorkspaceDatabase || !canRemember) return (false, false);
+    final view = await _workspace.providerView(provider),
+        kv = view['kv'] as Map;
+    return (kv['rememberSession'] == true, kv['rememberPassword'] == true);
+  }
+
   Future<SavedBilimclassLogin?> savedBilimclassLogin() =>
       _savedLogin('bilimclass');
   Future<SavedBilimclassLogin?> savedKundelikLogin() => _savedLogin('kundelik');
@@ -1222,6 +1229,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
                   'kundelikSecureStorage',
                   'kundelikSessionExpired',
                   'kundelikResponse',
+                  'kundelikUpgradeSession',
                 }.contains(syncError))) &&
         now.difference(_lastRefreshAttempt).inMinutes >= syncMinutes) {
       try {

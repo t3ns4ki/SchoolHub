@@ -307,7 +307,33 @@ class _AppShellState extends State<AppShell> {
                             ),
                           ),
                         SyncStatus(store: s, refresh: () => action(s.refresh)),
-                        if (s.source == 'kundelik')
+                        if (s.vault != null && !s.canRemember)
+                          ExpansionTile(
+                            key: const ValueKey('session-only-warning'),
+                            leading: const Icon(Icons.lock_outline),
+                            title: Text(
+                              s.t('sessionOnlyTitle'),
+                              style: Theme.of(context).textTheme.labelMedium,
+                            ),
+                            childrenPadding: const EdgeInsets.fromLTRB(
+                              16,
+                              0,
+                              16,
+                              8,
+                            ),
+                            children: [
+                              Text(s.t('sessionOnlyHint')),
+                              TextButton.icon(
+                                onPressed: working || s.busy
+                                    ? null
+                                    : () => action(s.unlockStorage),
+                                icon: const Icon(Icons.lock_open),
+                                label: Text(s.t('unlockStorage')),
+                              ),
+                            ],
+                          ),
+                        if (s.source == 'kundelik' &&
+                            s.diary?.educationAvailable == false)
                           Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
