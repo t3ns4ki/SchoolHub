@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -78,9 +77,8 @@ class _BugReportState extends State<_BugReport> {
     final path = await Desktop.choose();
     if (path == null) return;
     try {
-      await Desktop.prepareFile(path);
       final value = decodeBoundedJson(
-        utf8.decode(await readBoundedFile(File(path), maximum: 4096)),
+        await Desktop.readSelectedText(path, maximum: 4096),
         maximum: 4096,
         depthLimit: 4,
       );

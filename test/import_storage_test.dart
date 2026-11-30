@@ -33,6 +33,36 @@ void main() {
     () {
       final mutations = <void Function(Map<String, dynamic>)>[
         (j) => j['schemaVersion'] = 2,
+        (j) => j['reportedAssessments'] = [
+          {'id': 'raw', 'subject': 'missing', 'type': 'Mark5', 'value': '5'},
+        ],
+        (j) => j['reportedAssessments'] = [
+          {
+            'id': 'raw',
+            'subject': '',
+            'type': 'Mark5',
+            'value': '5',
+            'max': -1,
+          },
+        ],
+        (j) => j['untimedLessons'] = [
+          {
+            'id': 'unknown',
+            'subject': 'missing',
+            'date': '2026-12-01T00:00:00',
+            'number': 1,
+          },
+        ],
+        (j) => j['untimedLessons'] = [
+          {
+            'id': 'unknown',
+            'subject': j['subjects'][0]['id'],
+            'date': '2026-12-01T00:00:00',
+            'number': 1,
+            'cancelled': 'yes',
+          },
+        ],
+        (j) => j['educationAvailable'] = false,
         (j) => j['marks'][0]['score'] = 999,
         (j) => j['marks'][0]['max'] = 0,
         (j) => j['marks'][0]['quarter'] = 5,

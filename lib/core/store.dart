@@ -328,6 +328,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       );
       await _restoreProviders();
       _loadView(await db.load());
+      await _retireLegacyDocuments();
       securityError = null;
     } catch (error) {
       securityError = error is VaultFailure ? error.key : 'vaultUnavailable';
@@ -465,6 +466,11 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {
       policy = GradePolicy();
     }
+    try {
+      await _retireLegacyDocuments();
+    } catch (_) {
+      securityError = 'vaultMigrationError';
+    }
     await _restoreProviders();
     WidgetsBinding.instance.addObserver(this);
     await readAppearance();
@@ -475,6 +481,21 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     });
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
     notifyListeners();
+  }
+
+  Future<void> _retireLegacyDocuments() async {
+    if (!Platform.isAndroid ||
+        !canRemember ||
+        source != 'manual' ||
+        diary == null) {
+      return;
+    }
+    final original = await Desktop.documentSource(sourcePath);
+    if (Uri.tryParse(original)?.scheme != 'content') return;
+    // The verified encrypted snapshot exists before retiring old plaintext copies.
+    await db.put({'sourcePath': original});
+    sourcePath = original;
+    await Desktop.activateDocument(original);
   }
 
   Future<void> readAppearance() async {
@@ -736,14 +757,8 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _importFile(String path) async {
-    await Desktop.prepareFile(path);
-    final file = File(path);
-    if (await file.length() > 5 * 1024 * 1024) {
-      throw const FormatException('File exceeds 5 MiB');
-    }
-    final raw = utf8.decode(
-      await readBoundedFile(file, maximum: 5 * 1024 * 1024),
-    );
+    path = await Desktop.documentSource(path);
+    final raw = await Desktop.readSelectedText(path, maximum: 5 * 1024 * 1024);
     final parsed = await Isolate.run(() => Diary.parse(raw));
     final localPersonal = Map<String, dynamic>.from(
       (await db.load(owner: 'local'))['personal'] as Map,
@@ -775,7 +790,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     source = 'manual';
     sourcePath = path;
     importedAt = now;
-    await Desktop.activateDocument(path);
+    await Desktop.activateDocument(path, retireLegacy: canRemember);
     notifyListeners();
     await db.compact();
   }

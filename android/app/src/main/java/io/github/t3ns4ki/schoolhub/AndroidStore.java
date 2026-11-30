@@ -186,12 +186,9 @@ final class AndroidStore {
     }
 
     static boolean sameDocument(Context context, String first, String second) throws Exception {
-        File imports = new File(context.getFilesDir(), "imports").getCanonicalFile();
-        File a = new File(first).getCanonicalFile(), b = new File(second).getCanonicalFile();
-        if (!imports.equals(a.getParentFile()) || !imports.equals(b.getParentFile())) throw new SecurityException();
-        android.content.SharedPreferences documents = context.getSharedPreferences("documents", Context.MODE_PRIVATE);
-        String uri = documents.getString("uri:" + a.getName(), null);
-        return uri != null && uri.equals(documents.getString("uri:" + b.getName(), null));
+        android.net.Uri a = DocumentSources.resolve(context, first), b = DocumentSources.resolve(context, second);
+        if (a == null || b == null) throw new SecurityException();
+        return a.equals(b);
     }
 
     void clearImportedCopies() throws Exception {

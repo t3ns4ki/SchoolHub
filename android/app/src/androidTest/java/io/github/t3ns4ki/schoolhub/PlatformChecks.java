@@ -88,6 +88,26 @@ public final class PlatformChecks extends Instrumentation {
             boolean outsideDocument = false;
             try { AndroidStore.sameDocument(context,copyA.getPath(),"/sdcard/unowned.json"); } catch (SecurityException expected) { outsideDocument=true; }
             check(outsideDocument,"Document identity checks private paths");
+            check(AndroidStore.sameDocument(context, "content://synthetic/same", copyA.getPath()), "Direct SAF sources match legacy import identities");
+            String syntheticText = "Синтетикалық тапсырма · synthetic only";
+            String memoryText = DocumentSources.read(new java.io.ByteArrayInputStream(syntheticText.getBytes(java.nio.charset.StandardCharsets.UTF_8)), 1024, new DocumentJobs.Token());
+            check(memoryText.equals(syntheticText), "Direct document reading preserves Kazakh UTF-8 without a staging file");
+            boolean oversized = false, malformed = false, cancelledRead = false;
+            try { DocumentSources.read(new java.io.ByteArrayInputStream(new byte[5]), 4, new DocumentJobs.Token()); } catch (java.io.IOException expected) { oversized = true; }
+            try { DocumentSources.read(new java.io.ByteArrayInputStream(new byte[] {(byte) 0xc3, 0x28}), 4, new DocumentJobs.Token()); } catch (java.nio.charset.CharacterCodingException expected) { malformed = true; }
+            DocumentJobs.Token cancelledToken = new DocumentJobs.Token(); cancelledToken.invalidate();
+            try { DocumentSources.read(new java.io.ByteArrayInputStream(new byte[1]), 4, cancelledToken); } catch (java.io.IOException expected) { cancelledRead = true; }
+            check(oversized && malformed && cancelledRead, "Direct document reads enforce byte, encoding and cancellation limits");
+            File original = new File(folder, "synthetic-original.json");
+            try (java.io.FileOutputStream output = new java.io.FileOutputStream(original)) { output.write(syntheticText.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+            try (java.io.FileOutputStream output = new java.io.FileOutputStream(copyA)) { output.write(syntheticText.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+            DocumentSources.activate(context, android.net.Uri.parse("content://synthetic/same"), false);
+            check(copyA.exists(), "RAM-only mode preserves unverified legacy copies");
+            DocumentSources.activate(context, android.net.Uri.parse("content://synthetic/same"), true);
+            check(!copyA.exists() && original.exists(), "Retiring old copies never deletes the original user document");
+            check(!docs.contains("uri:" + copyA.getName()) && !docs.getString("activeSourceHash", "").contains("content:"), "Public metadata retains no source URI after migration");
+            check(original.delete(), "Synthetic original cleaned up");
+
             new AndroidStore(context).clearImportedCopies();
             boolean rejected = false;
             try { store.run("/sdcard/schoolhub.sqlite3", "init", "{}"); } catch (SecurityException expected) { rejected = true; }

@@ -107,12 +107,19 @@ public class MainActivity extends FlutterActivity {
                 info.put("sizes", Arrays.asList(Math.max(1, icon.getIntrinsicWidth())));
                 result.success(info); break;
             case "choose": choose(call, result); break;
-            case "refreshFile":
+            case "documentSource":
+                io(result, "FILE_ACCESS", "Could not identify the selected source", () -> DocumentSources.source(this, text(call, "path"))); break;
+            case "readDocument":
                 documentIo(result, "FILE_ACCESS", operation -> {
-                    File file = importFile(text(call, "path"));
-                    String uri = documents().getString("uri:" + file.getName(), null);
-                    if (uri == null) throw new java.io.IOException();
-                    copy(Uri.parse(uri), file, 5 * 1024 * 1024, operation); return null;
+                    Uri uri = DocumentSources.content(text(call, "path"));
+                    Object limit = call.argument("maximum");
+                    if (!(limit instanceof Integer) || (Integer) limit < 1 || (Integer) limit > 5 * 1024 * 1024) throw new java.io.IOException();
+                    return DocumentSources.read(getContentResolver().openInputStream(uri), (Integer) limit, operation);
+                }); break;
+            case "refreshFile":
+                io(result, "FILE_ACCESS", "Could not identify the selected source", () -> {
+                    if (DocumentSources.resolve(this, text(call, "path")) == null) throw new java.io.IOException();
+                    return null; // Read by readDocument, never copied to a plaintext file.
                 }); break;
             case "sameDocument":
                 io(result, "FILE_ACCESS", "Could not identify the selected document", () -> AndroidStore.sameDocument(this, text(call,"first"), text(call,"second"))); break;
@@ -121,6 +128,9 @@ public class MainActivity extends FlutterActivity {
                 io(result, "FILE_ACCESS", "Could not clear imported documents", () -> { new AndroidStore(this).clearImportedCopies(); return null; }); break;
             case "discardSelection":
                 io(result, "FILE_ACCESS", "Could not clear the selected copy", () -> {
+                    if (text(call, "path").startsWith("content:")) {
+                        DocumentSources.discard(this, DocumentSources.content(text(call, "path"))); return null;
+                    }
                     File file = new File(text(call, "path")).getCanonicalFile();
                     File imports = new File(getFilesDir(), "imports").getCanonicalFile();
                     File images = new File(getCacheDir(), "selected-images").getCanonicalFile();
@@ -132,6 +142,9 @@ public class MainActivity extends FlutterActivity {
                 }); break;
             case "activateDocument":
                 io(result, "FILE_ACCESS", "Could not retain the selected document", () -> {
+                    if (text(call, "path").startsWith("content:")) {
+                        DocumentSources.activate(this, DocumentSources.content(text(call, "path")), Boolean.TRUE.equals(call.argument("retireLegacy"))); return null;
+                    }
                     File file = importFile(text(call, "path"));
                     if (!documents().edit().putString("active", file.getName()).commit()) throw new java.io.IOException();
                     pruneImports(file); return null;
@@ -226,22 +239,25 @@ public class MainActivity extends FlutterActivity {
         boolean image = pickingImage;
         final int returnedFlags = data.getFlags();
         documentIo(result, "FILE_ACCESS", operation -> {
-            File folder = image ? new File(getCacheDir(), "selected-images") : new File(getFilesDir(), "imports");
+            if (!image) {
+                operation.onCancel(() -> { try { DocumentSources.discard(this, uri); } catch (Exception ignored) { } });
+                operation.commit(() -> {
+                    try {
+                        if ((returnedFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+                            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (SecurityException ignored) { /* This provider grants access only for the current session. */ }
+                });
+                return uri.toString();
+            }
+            File folder = new File(getCacheDir(), "selected-images");
             if (!folder.isDirectory() && !folder.mkdirs()) throw new java.io.IOException();
             operation.check();
-            File target = new File(folder, UUID.randomUUID().toString() + (image ? ".image" : ".json"));
+            File target = new File(folder, UUID.randomUUID().toString() + ".image");
             operation.onCancel(() -> { try { removeImport(target); } catch (Exception ignored) { } });
-            copy(uri, target, (image ? 20 : 5) * 1024 * 1024, operation);
+            copy(uri, target, 20 * 1024 * 1024, operation);
             operation.commit(() -> {
-                if (!image) {
-                    try {
-                        if ((returnedFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    } catch (SecurityException ignored) { /* Providers may only grant access for this session. */ }
-                    if (!documents().edit().putString("uri:" + target.getName(), uri.toString()).commit()) throw new java.io.IOException();
-                } else {
-                    File[] files = folder.listFiles();
-                    if (files != null) for (File old : files) if (!old.equals(target) && !old.delete()) throw new java.io.IOException();
-                }
+                File[] files = folder.listFiles();
+                if (files != null) for (File old : files) if (!old.equals(target) && !old.delete()) throw new java.io.IOException();
             });
             return target.getCanonicalPath();
         });
