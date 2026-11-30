@@ -24,8 +24,10 @@ class LoginStore extends AppStore {
   @override
   bool get canRemember => storageUnlocked;
   SavedBilimclassLogin? saved;
+  Completer<SavedBilimclassLogin?>? savedRead;
   @override
-  Future<SavedBilimclassLogin?> savedBilimclassLogin() async => saved;
+  Future<SavedBilimclassLogin?> savedBilimclassLogin() async =>
+      savedRead == null ? saved : await savedRead!.future;
   @override
   Future<void> forgetSavedBilimclassLogin() async {
     saved = null;
@@ -74,6 +76,65 @@ void main() {
       await loader.load();
     }
   });
+
+  testWidgets(
+    'delayed autofill cannot override an editable consent choice or reveal a stored password',
+    (tester) async {
+      final gate = Completer<SavedBilimclassLogin?>();
+      final store = LoginStore()
+        ..animations = false
+        ..reject = false
+        ..savedRead = gate;
+      addTearDown(store.dispose);
+      tester.view.physicalSize = const Size(1200, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(SchoolHub(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('profile-open')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('platform-login-bilimclass')));
+      await tester.pump(const Duration(milliseconds: 300));
+      final remember = find.byKey(const ValueKey('remember-session'));
+      expect(tester.widget<CheckboxListTile>(remember).onChanged, isNull);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.visibility_outlined),
+            )
+            .onPressed,
+        isNull,
+      );
+      gate.complete(
+        const SavedBilimclassLogin(
+          'synthetic-student',
+          'synthetic-password',
+          'synthetic-account',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(remember).value, isTrue);
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(
+                of: find.byKey(const ValueKey('bilim-password')),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .obscureText,
+        isTrue,
+      );
+      await tester.tap(remember);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('bilim-submit')));
+      await tester.pumpAndSettle();
+      expect(store.submittedRemember, isFalse);
+      expect(store.submittedPasswordConsent, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'saving a password requires two explicit unchecked-by-default choices',

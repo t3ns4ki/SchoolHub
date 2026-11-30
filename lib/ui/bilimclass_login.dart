@@ -190,7 +190,7 @@ class _SchoolLoginState extends State<_SchoolLogin> {
                       tooltip: t(
                         visible ? 'bilimHidePassword' : 'bilimShowPassword',
                       ),
-                      onPressed: working
+                      onPressed: working || loadingSaved
                           ? null
                           : () => setState(() => visible = !visible),
                       icon: Icon(
@@ -210,7 +210,7 @@ class _SchoolLoginState extends State<_SchoolLogin> {
                   title: Text(s.t('rememberMe')),
                   subtitle: Text(s.t('rememberSessionHint')),
                   value: rememberMe,
-                  onChanged: working || !s.canRemember
+                  onChanged: working || loadingSaved || !s.canRemember
                       ? null
                       : (value) => setState(() {
                           rememberMe = value ?? false;
@@ -224,7 +224,7 @@ class _SchoolLoginState extends State<_SchoolLogin> {
                     title: Text(s.t('rememberPassword')),
                     subtitle: Text(s.t('rememberPasswordHint')),
                     value: rememberPassword,
-                    onChanged: working
+                    onChanged: working || loadingSaved
                         ? null
                         : (value) =>
                               setState(() => rememberPassword = value ?? false),
@@ -235,7 +235,7 @@ class _SchoolLoginState extends State<_SchoolLogin> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   TextButton.icon(
-                    onPressed: working
+                    onPressed: working || loadingSaved
                         ? null
                         : () async {
                             setState(() => working = true);
