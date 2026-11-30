@@ -185,7 +185,9 @@ void schoolhub_desktop_bridge(FlView* view, GtkWindow* window) {
   if (g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS)) {
     g_setenv("GTK_USE_PORTAL", "1", TRUE);
     g_setenv("GIO_USE_PORTALS", "1", TRUE);
-    g_setenv("SECRET_BACKEND", "portal", TRUE);
+    // Let libsecret select a supported Secret portal/file or Secret Service
+    // backend. "portal" is not a libsecret backend extension name.
+    // Reference: GNOME/libsecret secret-backend.c backend_get_impl_type().
   }
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   FlMethodChannel* channel = fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)), "io.github.t3ns4ki.SchoolHub/desktop", FL_METHOD_CODEC(codec));
