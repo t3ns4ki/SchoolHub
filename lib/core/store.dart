@@ -296,7 +296,12 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       await _workspace.migrateLegacy();
       await _migrateLegacyCredentials();
       await _workspace.persistMemory();
-      await _workspace.select(source == 'empty' ? lastProvider : source);
+      final public = (await _workspace.raw.publicData())['kv'] as Map;
+      await _workspace.select(
+        source == 'empty'
+            ? public['workspace'] as String? ?? lastProvider
+            : source,
+      );
       await _restoreProviders();
       _loadView(await db.load());
       securityError = null;

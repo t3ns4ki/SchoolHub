@@ -9,10 +9,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          Desktop.channel,
-          NativeStub().call,
-        );
+        .setMockMethodCallHandler(Desktop.channel, NativeStub().call);
   });
   test(
     'desktop data paths use the Windows user profile or XDG, never a null home',

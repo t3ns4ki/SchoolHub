@@ -403,8 +403,9 @@ class WorkspaceDatabase extends LocalDatabase {
           roles['cache']!['personal'],
         ).remove(LocalDatabase.personalOwner(provider, key));
         final legacy = _map(roles['cache']!['legacyMigration']);
-        if (_map(legacy['kv'])['sourcePath'] == key)
+        if (_map(legacy['kv'])['sourcePath'] == key) {
           legacy['kv'] = <String, dynamic>{};
+        }
         final rows = legacy['personalRows'] as List?;
         rows?.removeWhere(
           (r) => _map(r)['owner'] == LocalDatabase.personalOwner(provider, key),

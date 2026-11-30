@@ -164,8 +164,9 @@ Future<void> _selfTest({
     encryptedVault: EncryptedVault(cipherPath, keyStore: diagnosticKey),
   );
   await store.init();
-  if (!store.canRemember)
+  if (!store.canRemember) {
     throw StateError('Diagnostic encryption backend unavailable');
+  }
   await store.demo();
   store.design = glass ? 'liquidGlass' : 'materialYou';
   if (glass) {

@@ -243,6 +243,32 @@ void main() {
         expect(s.diary, isNull);
       },
     );
+
+    test(
+      '$provider reauthenticates once after expiry only with password consent',
+      () async {
+        final s = create();
+        await s.init();
+        await login(s, provider, remember: true, password: true);
+        retire(s);
+        if (provider == 'kundelik') {
+          kundelik.expired = 1;
+        } else {
+          bilim.expired = 1;
+        }
+        final restarted = create();
+        await restarted.init();
+        final before = provider == 'kundelik'
+            ? kundelik.authorizations
+            : bilim.requests.where((r) => r.$1.path.endsWith('/login')).length;
+        await restarted.refresh();
+        final after = provider == 'kundelik'
+            ? kundelik.authorizations
+            : bilim.requests.where((r) => r.$1.path.endsWith('/login')).length;
+        expect(after, before + 1);
+        expect(restarted.accountConnected, isTrue);
+      },
+    );
     test(
       '$provider keyring unavailable permits session-only login and rejects persistence before any provider request',
       () async {
@@ -435,6 +461,81 @@ void main() {
         ),
         isNull,
       );
+    },
+  );
+  test(
+    'a restored Kundelik session cannot silently change its authenticated identity',
+    () async {
+      final s = create();
+      await s.init();
+      await login(s, 'kundelik', remember: true, password: true);
+      final key = s.sourcePath;
+      retire(s);
+      kundelik.account = '1002';
+      final restarted = create();
+      await restarted.init();
+      await expectLater(
+        restarted.refresh(),
+        throwsA(
+          isA<SchoolLoginFailure>().having(
+            (e) => e.key,
+            'key',
+            'kundelikAccountChanged',
+          ),
+        ),
+      );
+      expect(restarted.sourcePath, key);
+      expect(restarted.diary, isNotNull);
+    },
+  );
+  test(
+    'plaintext legacy school data migrates only after a complete verified encrypted copy',
+    () async {
+      final input =
+          jsonDecode(await File('assets/demo.json').readAsString())
+              as Map<String, dynamic>;
+      await db.snapshot({
+        'source': 'manual',
+        'sourcePath': 'synthetic-import.json',
+        'diary': input,
+      });
+      await db.personal(
+        'legacy-local',
+        true,
+        'Synthetic private note',
+        null,
+        owner: 'local',
+      );
+      final s = create();
+      await s.init();
+      expect(s.diary, isNotNull);
+      expect(s.note('legacy-local'), 'Synthetic private note');
+      expect((await db.load())['kv']['diary'], isNull);
+      expect((await db.load(owner: 'local'))['personal'], isEmpty);
+      expect(await db.hasPrivateData(), isFalse);
+      retire(s);
+      final restarted = create();
+      await restarted.init();
+      expect(restarted.note('legacy-local'), 'Synthetic private note');
+    },
+  );
+  test(
+    'unavailable encryption backend preserves old migration data without showing it before unlock',
+    () async {
+      await db.snapshot({
+        'source': 'manual',
+        'sourcePath': 'synthetic-import.json',
+        'diary': jsonDecode(await File('assets/demo.json').readAsString()),
+      });
+      keyBackend.failRead = true;
+      final s = create();
+      await s.init();
+      expect(s.diary, isNull);
+      expect(await db.hasPrivateData(), isTrue);
+      keyBackend.failRead = false;
+      await s.unlockStorage();
+      expect(s.diary, isNotNull);
+      expect(await db.hasPrivateData(), isFalse);
     },
   );
 }

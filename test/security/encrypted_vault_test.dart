@@ -275,4 +275,71 @@ void main() {
       );
     },
   );
+  test(
+    'separate vault instances serialize read/modify/write and preserve both updates',
+    () async {
+      final second = EncryptedVault(
+        vault.directory.path,
+        keyStore: backend,
+        protector: (_, _) async {},
+      );
+      await second.unlock();
+      Future<void> increment(EncryptedVault target) =>
+          target.update('local', {'cache'}, (values) async {
+            final before = values['cache']!['counter'] as int? ?? 0;
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+            values['cache']!['counter'] = before + 1;
+          });
+      await Future.wait([increment(vault), increment(second)]);
+      expect((await vault.read('local', 'cache'))['counter'], 2);
+      second.lockNow();
+    },
+  );
+  test(
+    'a linked provider directory is rejected without reading or changing its target',
+    () async {
+      final outside = await Directory('${temp.path}/outside').create();
+      final sentinel = await File(
+        '${outside.path}/sentinel',
+      ).writeAsString('synthetic-original');
+      await Link('${vault.directory.path}/kundelik').create(outside.path);
+      await expectLater(
+        vault.read('kundelik', 'cache'),
+        throwsA(isA<VaultFailure>()),
+      );
+      await expectLater(
+        save('kundelik', 'never-write-this'),
+        throwsA(isA<VaultFailure>()),
+      );
+      expect(await sentinel.readAsString(), 'synthetic-original');
+    },
+    skip: Platform.isWindows
+        ? 'Symlink creation requires unavailable Windows developer privileges'
+        : false,
+  );
+  test(
+    'reset deletes ciphertext and the protected key; an old instance cannot write with its stale key',
+    () async {
+      await save('kundelik', 'synthetic-password');
+      final second = EncryptedVault(
+        vault.directory.path,
+        keyStore: backend,
+        protector: (_, _) async {},
+      );
+      await second.unlock();
+      await vault.reset();
+      expect(backend.value, isNull);
+      expect(
+        await Directory('${vault.directory.path}/kundelik').exists(),
+        isFalse,
+      );
+      await expectLater(
+        second.update('local', {
+          'cache',
+        }, (values) => values['cache']!['stale'] = true),
+        throwsA(isA<VaultFailure>()),
+      );
+      second.lockNow();
+    },
+  );
 }

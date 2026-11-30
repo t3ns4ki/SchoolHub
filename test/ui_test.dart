@@ -25,10 +25,7 @@ void main() {
   });
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          Desktop.channel,
-          NativeStub().call,
-        );
+        .setMockMethodCallHandler(Desktop.channel, NativeStub().call);
   });
   for (final (size, language, theme, design) in [
     (const Size(1440, 1000), 'ru', 'light', 'materialYou'),

@@ -220,8 +220,9 @@ class SettingsPage extends StatelessWidget {
                             ],
                           ),
                         );
-                        if (confirmed == true)
+                        if (confirmed == true) {
                           await action(s.forgetAllSavedAuthentication);
+                        }
                       },
                 icon: const Icon(Icons.no_accounts_outlined),
                 label: Text(s.t('forgetAllSaved')),
