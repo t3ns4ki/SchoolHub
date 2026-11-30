@@ -83,6 +83,13 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   bool get canCancelBilimclassLogin => !_committingLogin;
   bool _disposed = false;
   String? syncError;
+  SchoolLoginFailure? _syncFailure;
+  String? get syncErrorText => syncError == null
+      ? null
+      : _syncFailure?.key == syncError
+      ? errorText(_syncFailure!)
+      : t(syncError!);
+  KundelikFailure? _kundelikCooldownFailure;
   final _providerRetryAfter = <String, DateTime>{};
   bool get onlineSource => source == 'bilimclass' || source == 'kundelik';
   bool get accountConnected => _accountClient?.authenticated ?? false;
@@ -97,6 +104,24 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   void _checkProviderCooldown(String provider) {
     final until = _providerRetryAfter[provider];
     if (until != null && DateTime.now().isBefore(until)) {
+      final prior = _kundelikCooldownFailure;
+      if (provider == 'kundelik' &&
+          prior != null &&
+          const {
+            'kundelikService',
+            'kundelikRateLimited',
+            'kundelikEndpoint',
+            'kundelikRequestRejected',
+            'kundelikResponse',
+          }.contains(prior.key)) {
+        throw KundelikFailure(
+          prior.key,
+          retryAfter: until.difference(DateTime.now()),
+          httpStatus: prior.httpStatus,
+          operation: prior.operation,
+          apiProblem: prior.apiProblem,
+        );
+      }
       throw _providerFailure(provider, 'RateLimited');
     }
   }
@@ -112,7 +137,10 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         switch (suffix) {
           'BadLogin' => const Duration(seconds: 5),
           'Network' || 'Service' || 'Forbidden' => const Duration(seconds: 30),
-          'Response' || 'Upgrade' => const Duration(minutes: 1),
+          'Response' ||
+          'Upgrade' ||
+          'Endpoint' ||
+          'RequestRejected' => const Duration(minutes: 1),
           _ => null,
         };
     if (delay == null) return;
@@ -120,6 +148,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     if (_providerRetryAfter[provider] == null ||
         next.isAfter(_providerRetryAfter[provider]!)) {
       _providerRetryAfter[provider] = next;
+      if (error is KundelikFailure) _kundelikCooldownFailure = error;
     }
   }
 
@@ -278,6 +307,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     personal = Map<String, dynamic>.from(data['personal'] as Map);
     notified = Map<String, dynamic>.from(kv['notified'] as Map? ?? {});
     syncError = null;
+    _syncFailure = null;
   }
 
   Future<void> rememberPlatform(String provider) async {
@@ -360,6 +390,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       sourcePath = '';
       importedAt = null;
       syncError = null;
+      _syncFailure = null;
     } finally {
       busy = false;
       if (!_disposed) notifyListeners();
@@ -379,6 +410,9 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   String errorText(Object error) {
+    if (error is KundelikFailure && error.diagnosticCode != null) {
+      return '${t(error.key)}\n${t('kundelikDiagnosticCode')}: ${error.diagnosticCode}';
+    }
     if (error is AppFailure) return t(error.key);
     if (error is FormatException) return t('invalidData');
     if (error is FileSystemException) return t('localFileError');
@@ -838,9 +872,12 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         platformAccounts[source] = parsed;
         importedAt = now;
         syncError = null;
+        _syncFailure = null;
         return;
       }
-      if (!await File(sourcePath).exists()) {
+      if (!(Platform.isAndroid &&
+              Uri.tryParse(sourcePath)?.scheme == 'content') &&
+          !await File(sourcePath).exists()) {
         throw const AppFailure('missingFile');
       }
       await _importFile(sourcePath);
@@ -848,6 +885,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       _recordProviderFailure(error, source);
       if (error.key.endsWith('SessionExpired')) _closeAccount();
       syncError = error.key;
+      _syncFailure = error;
       rethrow;
     } finally {
       _connecting?.close();
@@ -1020,6 +1058,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       sourcePath = key;
       importedAt = now;
       syncError = null;
+      _syncFailure = null;
       _lastRefreshAttempt = now;
       try {
         await _workspace.raw.put({'lastProvider': provider});
@@ -1053,6 +1092,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     _accountClient?.close();
     _accountClient = null;
     syncError = null;
+    _syncFailure = null;
   }
 
   Future<void> disconnectBilimclass() => disconnectAccount();
@@ -1245,6 +1285,8 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
                   'kundelikSessionExpired',
                   'kundelikResponse',
                   'kundelikUpgradeSession',
+                  'kundelikEndpoint',
+                  'kundelikRequestRejected',
                 }.contains(syncError))) &&
         now.difference(_lastRefreshAttempt).inMinutes >= syncMinutes) {
       try {

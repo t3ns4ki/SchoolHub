@@ -94,7 +94,12 @@ void main() {
     (502, 'Service'),
     (503, 'Service'),
     (504, 'Service'),
-    (302, 'Service'),
+    (302, 'Endpoint'),
+    (404, 'Endpoint'),
+    (405, 'Endpoint'),
+    (410, 'Endpoint'),
+    (418, 'RequestRejected'),
+    (201, 'Response'),
   ]) {
     test(
       'HTTP $status is sanitized and redirects never receive credentials',

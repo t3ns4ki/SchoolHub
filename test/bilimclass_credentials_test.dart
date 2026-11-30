@@ -7,6 +7,7 @@ import 'package:schoolhub/core/store.dart';
 import 'package:schoolhub/core/failures.dart';
 import 'package:schoolhub/core/models.dart';
 import 'package:schoolhub/data/bilimclass.dart';
+import 'package:schoolhub/data/kundelik.dart';
 import 'package:schoolhub/data/bilimclass_login_vault.dart';
 import 'package:schoolhub/data/database.dart';
 import 'package:schoolhub/data/desktop.dart';
@@ -136,6 +137,38 @@ void main() {
           rememberMe: remember,
           rememberPassword: password,
         );
+
+  for (final status in [503, 400]) {
+    test(
+      'Kundelik store cooldown preserves service diagnostics without repeating authentication: $status',
+      () async {
+        final s = create();
+        await s.init();
+        kundelik.reject = status;
+        await expectLater(
+          login(s, 'kundelik'),
+          throwsA(
+            isA<KundelikFailure>().having(
+              (e) => e.diagnosticCode,
+              'code',
+              'K-AUTH-HTTP$status',
+            ),
+          ),
+        );
+        await expectLater(
+          login(s, 'kundelik'),
+          throwsA(
+            isA<KundelikFailure>().having(
+              (e) => e.key,
+              'cooldown',
+              status == 503 ? 'kundelikService' : 'kundelikRateLimited',
+            ),
+          ),
+        );
+        expect(kundelik.authorizations, 1);
+      },
+    );
+  }
 
   for (final provider in ['kundelik', 'bilimclass']) {
     test(

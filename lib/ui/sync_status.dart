@@ -53,7 +53,7 @@ class SyncStatus extends StatelessWidget {
                   ),
                 if (s.syncError != null)
                   Text(
-                    s.t(s.syncError!),
+                    s.syncErrorText!,
                     style: TextStyle(color: c.onErrorContainer),
                   ),
               ],

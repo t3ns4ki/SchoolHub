@@ -9,8 +9,61 @@ import '../core/models.dart';
 import 'safe_input.dart';
 import 'source.dart';
 
+enum KundelikOperation {
+  auth,
+  profile,
+  memberships,
+  groups,
+  school,
+  subjects,
+  periods,
+  bells,
+  schedule,
+  homework,
+  marks,
+  criteria,
+  finals,
+  scales,
+  work,
+  context,
+  data,
+}
+
+enum KundelikApiProblem { server, unknown }
+
 class KundelikFailure extends SchoolLoginFailure {
-  const KundelikFailure(super.key, {super.retryAfter});
+  final int? httpStatus;
+  final KundelikOperation? operation;
+  final KundelikApiProblem? apiProblem;
+  const KundelikFailure(
+    super.key, {
+    super.retryAfter,
+    this.httpStatus,
+    this.operation,
+    this.apiProblem,
+  });
+
+  // Codes contain enums and a bounded HTTP number, never URLs, IDs or bodies.
+  String? get diagnosticCode {
+    if (operation == null) return null;
+    final status = httpStatus;
+    final detail = status != null && status >= 100 && status <= 599
+        ? 'HTTP$status'
+        : switch (key) {
+            'kundelikNetwork' => 'NETWORK',
+            'kundelikResponse' => 'FORMAT',
+            'kundelikRateLimited' => 'WAIT',
+            'kundelikAccountChanged' => 'IDENTITY',
+            'kundelikCancelled' => 'CANCEL',
+            _ => 'LOCAL',
+          };
+    final api = switch (apiProblem) {
+      KundelikApiProblem.server => '-API_SERVER',
+      KundelikApiProblem.unknown => '-API_UNKNOWN',
+      null => '',
+    };
+    return 'K-${operation!.name.toUpperCase()}-$detail$api';
+  }
 }
 
 class KundelikResponse {
@@ -51,6 +104,7 @@ class KundelikClient implements DiaryAccountClient {
   int _received = 0;
   final Future<void> Function(Duration) pause;
   DateTime? _retryAfter;
+  KundelikFailure? _cooldownFailure;
   KundelikClient({
     this.transport,
     DateTime Function()? clock,
@@ -66,8 +120,38 @@ class KundelikClient implements DiaryAccountClient {
     return _account!;
   }
 
-  KundelikFailure failure(String suffix, {Duration? delay}) =>
-      KundelikFailure('kundelik$suffix', retryAfter: delay);
+  KundelikFailure failure(
+    String suffix, {
+    Duration? delay,
+    int? status,
+    KundelikOperation? operation,
+    KundelikApiProblem? apiProblem,
+  }) => KundelikFailure(
+    'kundelik$suffix',
+    retryAfter: delay,
+    httpStatus: status,
+    operation: operation,
+    apiProblem: apiProblem,
+  );
+
+  KundelikOperation _operation(String? path, bool credentials) {
+    if (credentials) return KundelikOperation.auth;
+    if (path == null) return KundelikOperation.profile;
+    if (path.endsWith('/context')) return KundelikOperation.context;
+    if (path.contains('criteria-marks-totals')) return KundelikOperation.finals;
+    if (path.contains('criteria-marks')) return KundelikOperation.criteria;
+    if (path.endsWith('/marks/values')) return KundelikOperation.scales;
+    if (path.contains('/marks/')) return KundelikOperation.marks;
+    if (path.endsWith('/homeworks')) return KundelikOperation.homework;
+    if (path.endsWith('/schedules')) return KundelikOperation.schedule;
+    if (path.endsWith('/timetables')) return KundelikOperation.bells;
+    if (path.endsWith('/reporting-periods')) return KundelikOperation.periods;
+    if (path.endsWith('/subjects')) return KundelikOperation.subjects;
+    if (path.startsWith('/v2/users/me/')) return KundelikOperation.memberships;
+    if (path.startsWith('/v2/works/')) return KundelikOperation.work;
+    if (path.startsWith('/v2/schools/')) return KundelikOperation.school;
+    return KundelikOperation.groups;
+  }
 
   Duration _delay(String? value, {int fallback = 60}) {
     var seconds = int.tryParse(value ?? '');
@@ -108,9 +192,17 @@ class KundelikClient implements DiaryAccountClient {
     String? path,
     Map<String, dynamic>? query,
   }) async {
-    if (_closed) throw failure('Cancelled');
+    final operation = _operation(path, body != null);
+    if (_closed) throw failure('Cancelled', operation: operation);
     if (_retryAfter != null && clock().isBefore(_retryAfter!)) {
-      throw failure('RateLimited', delay: _retryAfter!.difference(clock()));
+      final prior = _cooldownFailure;
+      throw KundelikFailure(
+        prior?.key ?? 'kundelikRateLimited',
+        retryAfter: _retryAfter!.difference(clock()),
+        httpStatus: prior?.httpStatus,
+        operation: prior?.operation ?? operation,
+        apiProblem: prior?.apiProblem,
+      );
     }
     // Credentials have one fixed destination. Educational paths are constructed
     // from validated self-membership IDs; the authority never comes from input.
@@ -136,6 +228,26 @@ class KundelikClient implements DiaryAccountClient {
     };
     HttpClientRequest? active;
     bool succeeded = false, openingExpired = false;
+    int? receivedStatus;
+    KundelikFailure fail(
+      String suffix, {
+      Duration? delay,
+      KundelikApiProblem? apiProblem,
+    }) => failure(
+      suffix,
+      delay: delay,
+      status: receivedStatus,
+      operation: operation,
+      apiProblem: apiProblem,
+    );
+    KundelikFailure backoff(KundelikFailure error) {
+      _retryAfter = clock().add(
+        error.retryAfter ?? const Duration(seconds: 30),
+      );
+      _cooldownFailure = error;
+      return error;
+    }
+
     try {
       KundelikResponse result;
       if (transport != null) {
@@ -167,6 +279,7 @@ class KundelikClient implements DiaryAccountClient {
           const Duration(seconds: 15),
         );
         final status = response.statusCode;
+        receivedStatus = status;
         final retry = response.headers.value('retry-after');
         if (status == 200) {
           result = KundelikResponse(
@@ -180,26 +293,33 @@ class KundelikClient implements DiaryAccountClient {
           result = KundelikResponse(status, '', retryAfter: retry);
         }
       }
-      if (_closed) throw failure('Cancelled');
+      receivedStatus = result.status;
+      if (_closed) throw fail('Cancelled');
       if (result.status != 200) {
         if (result.status == 429) {
           final delay = _delay(result.retryAfter);
-          _retryAfter = clock().add(delay);
-          throw failure('RateLimited', delay: delay);
+          throw backoff(fail('RateLimited', delay: delay));
         }
         if (body != null && [400, 401, 422].contains(result.status)) {
-          throw failure('BadLogin');
+          throw fail('BadLogin');
         }
-        if (result.status == 401) throw failure('SessionExpired');
-        if (result.status == 403) throw failure('Forbidden');
+        if (result.status == 401) throw fail('SessionExpired');
+        if (result.status == 403) throw fail('Forbidden');
+        if ((result.status >= 300 && result.status < 400) ||
+            {404, 405, 410}.contains(result.status)) {
+          throw fail('Endpoint');
+        }
+        if (result.status >= 400 && result.status < 500) {
+          throw fail('RequestRejected');
+        }
+        if (result.status < 500) throw fail('Response');
         final delay = _delay(result.retryAfter, fallback: 30);
-        _retryAfter = clock().add(delay);
-        throw failure('Service', delay: delay);
+        throw backoff(fail('Service', delay: delay));
       }
       final bytes = utf8.encode(result.body).length;
       _received += bytes;
       if (bytes > maximum || _received > 32 * 1024 * 1024) {
-        throw failure('Response');
+        throw fail('Response');
       }
       final raw = result.body;
       final decoded = bytes > 128 * 1024
@@ -208,28 +328,36 @@ class KundelikClient implements DiaryAccountClient {
             )
           : decodeBoundedJson(raw, maximum: maximum, depthLimit: 48);
       if (decoded is! Map<String, dynamic> && decoded is! List) {
-        throw failure('Response');
+        throw fail('Response');
       }
       if (decoded is Map<String, dynamic>) {
         final type = decoded['type'];
         if (type == 'authorizationFailed') {
-          throw failure(body == null ? 'SessionExpired' : 'BadLogin');
+          throw fail(body == null ? 'SessionExpired' : 'BadLogin');
         }
         if (type == 'apiServerError' || type == 'apiUnknownError') {
-          throw failure('Service', delay: const Duration(seconds: 30));
+          throw backoff(
+            fail(
+              'Service',
+              delay: const Duration(seconds: 30),
+              apiProblem: type == 'apiServerError'
+                  ? KundelikApiProblem.server
+                  : KundelikApiProblem.unknown,
+            ),
+          );
         }
-        if (type == 'parameterInvalid') throw failure('Response');
+        if (type == 'parameterInvalid') throw fail('Response');
       }
       succeeded = true;
       return decoded;
     } on KundelikFailure {
       rethrow;
     } on FormatException {
-      throw failure('Response');
+      throw fail('Response');
     } on TimeoutException {
-      throw failure('Network');
+      throw fail('Network');
     } catch (_) {
-      throw failure(_closed ? 'Cancelled' : 'Network');
+      throw fail(_closed ? 'Cancelled' : 'Network');
     } finally {
       if (!succeeded) active?.abort();
     }
@@ -347,7 +475,7 @@ class KundelikClient implements DiaryAccountClient {
         await pause(const Duration(milliseconds: 400));
         return _request(path: path, query: query);
       },
-      failure,
+      (suffix) => failure(suffix, operation: KundelikOperation.data),
       clock(),
     ).load(user, profile);
   }

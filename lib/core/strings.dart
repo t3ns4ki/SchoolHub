@@ -411,6 +411,21 @@ const _text = <String, List<String>>{
     'Сұраулар тым жиі. Жаңарту алдында біраз күтіңіз.',
     'Too many requests. Wait before refreshing again.',
   ],
+  'kundelikDiagnosticCode': [
+    'Код диагностики',
+    'Диагностика коды',
+    'Diagnostic code',
+  ],
+  'kundelikEndpoint': [
+    'Маршрут API Күнделік недоступен или изменён. Передай код диагностики для проверки совместимости.',
+    'Күнделік API жолы қолжетімсіз немесе өзгерген. Үйлесімділікті тексеру үшін диагностика кодын хабарлаңыз.',
+    'The Күнделік API route is unavailable or has changed. Report the diagnostic code to check compatibility.',
+  ],
+  'kundelikRequestRejected': [
+    'Күнделік отклонил запрос SchoolHub. Передай код диагностики; это не обязательно технические работы.',
+    'Күнделік SchoolHub сұрауын қабылдамады. Диагностика кодын хабарлаңыз; бұл міндетті түрде техникалық жұмыс емес.',
+    'Күнделік rejected the SchoolHub request. Report the diagnostic code; this does not necessarily mean maintenance.',
+  ],
   'kundelikService': [
     'Сервис Күнделік временно недоступен. Попробуй позже.',
     'Күнделік қызметі уақытша қолжетімсіз. Кейінірек қайталаңыз.',
