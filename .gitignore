@@ -59,3 +59,12 @@ __pycache__/
 vault_metadata.json
 *.private.json
 support-config.json
+
+# Accidental copies of per-user application data / credentials.
+/data/
+/schoolhub-data/
+/.local-data/
+credentials.json
+sessions.json
+cookies.json
+*.secrets.json

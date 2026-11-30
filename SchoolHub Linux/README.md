@@ -1,6 +1,6 @@
 # SchoolHub Linux
 
-[Скачать готовое приложение](https://github.com/t3ns4ki/SchoolHub/releases/latest)
+[Скачать готовое приложение](https://github.com/t3ns4ki/SchoolHub/releases/tag/v0.5.0-beta.1)
 
 Основной пакет — `SchoolHub-x86_64.flatpak`. Для дистрибутивов x86_64 с Flatpak.
 

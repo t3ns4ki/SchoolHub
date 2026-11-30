@@ -1,8 +1,8 @@
 # SchoolHub Windows
 
-[Скачать готовое приложение](https://github.com/t3ns4ki/SchoolHub/releases/latest)
+[Скачать готовое приложение](https://github.com/t3ns4ki/SchoolHub/releases/tag/v0.5.0-beta.1)
 
-Windows 10/11 x64. Скачай `SchoolHub-Setup-0.2.4-windows-x64.exe` и установи для текущего пользователя. Администратор не требуется. Альтернатива — ZIP: распаковать все файлы и запустить `SchoolHub.exe`.
+Windows 10/11 x64. Скачай `SchoolHub-Setup-0.5-Beta-windows-x64.exe` и установи для текущего пользователя. Администратор не требуется. Альтернатива — ZIP: распаковать все файлы и запустить `SchoolHub.exe`.
 
 Сборка из корня: `./scripts/build-windows.ps1`. Нативный runner: [windows](../windows/).
 
