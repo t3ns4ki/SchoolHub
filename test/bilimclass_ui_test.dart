@@ -19,6 +19,9 @@ class LoginStore extends AppStore {
   bool reject = true, cancelled = false;
   Completer<void>? pending;
   String? submittedLogin, submittedPassword;
+  bool? submittedRemember, submittedPasswordConsent;
+  @override
+  bool get canRemember => true;
   SavedBilimclassLogin? saved;
   @override
   Future<SavedBilimclassLogin?> savedBilimclassLogin() async => saved;
@@ -41,6 +44,8 @@ class LoginStore extends AppStore {
     bool rememberMe = false,
     bool rememberPassword = false,
   }) async {
+    submittedRemember = rememberMe;
+    submittedPasswordConsent = rememberPassword;
     submittedLogin = login;
     submittedPassword = password;
     if (pending != null) return pending!.future;
@@ -68,6 +73,45 @@ void main() {
       await loader.load();
     }
   });
+
+  testWidgets(
+    'saving a password requires two explicit unchecked-by-default choices',
+    (tester) async {
+      final store = LoginStore()
+        ..animations = false
+        ..reject = false;
+      addTearDown(store.dispose);
+      tester.view.physicalSize = const Size(1200, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(SchoolHub(store: store));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('connect-bilimclass')));
+      await tester.pumpAndSettle();
+      final remember = find.byKey(const ValueKey('remember-session'));
+      final passwordConsent = find.byKey(const ValueKey('remember-password'));
+      expect(tester.widget<CheckboxListTile>(remember).value, isFalse);
+      expect(passwordConsent, findsNothing);
+      await tester.tap(remember);
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(passwordConsent).value, isFalse);
+      await tester.tap(passwordConsent);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('bilim-login')),
+        'synthetic-student',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('bilim-password')),
+        'synthetic-password',
+      );
+      await tester.tap(find.byKey(const ValueKey('bilim-submit')));
+      await tester.pumpAndSettle();
+      expect(store.submittedRemember, isTrue);
+      expect(store.submittedPasswordConsent, isTrue);
+    },
+  );
   testWidgets('changing account resets the calculator subject', (tester) async {
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1;

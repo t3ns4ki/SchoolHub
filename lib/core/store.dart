@@ -170,6 +170,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
           await Desktop.vaultDirectory('${File(raw.path).parent.path}/data'),
         );
     db = WorkspaceDatabase(raw, vault!);
+    _workspace.legacyPending = await raw.hasPrivateData();
     try {
       await vault!.inspect();
       await vault!.unlock(create: true);

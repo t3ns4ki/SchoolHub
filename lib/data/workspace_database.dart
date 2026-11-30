@@ -398,7 +398,7 @@ class WorkspaceDatabase extends LocalDatabase {
   }
 
   Future<void> disconnect(String provider, String key) async {
-    if (!vault.unlocked && vault.hasEncryptedData) {
+    if (!vault.unlocked && (vault.hasEncryptedData || legacyPending)) {
       throw const VaultFailure('vaultLocked');
     }
     if (vault.unlocked) {
