@@ -1,3 +1,4 @@
+import 'subject_appearance.dart';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
@@ -111,13 +112,14 @@ class PageHeading extends StatelessWidget {
 class SectionCard extends StatelessWidget {
   final String title;
   final Widget child;
-  final Widget? trailing;
+  final Widget? trailing, leading;
   final Color? color;
   const SectionCard(
     this.title, {
     super.key,
     required this.child,
     this.trailing,
+    this.leading,
     this.color,
   });
   @override
@@ -146,6 +148,10 @@ class SectionCard extends StatelessWidget {
               if (title.isNotEmpty) ...[
                 Row(
                   children: [
+                    if (leading != null) ...[
+                      leading!,
+                      const SizedBox(width: 12),
+                    ],
                     Expanded(
                       child: Text(
                         title,
@@ -196,26 +202,30 @@ class EmptyState extends StatelessWidget {
 
 class SubjectDot extends StatelessWidget {
   final Subject subject;
-  const SubjectDot(this.subject, {super.key});
+  final double size;
+  const SubjectDot(this.subject, {super.key, this.size = 40});
   @override
-  Widget build(BuildContext context) => Container(
-    width: 40,
-    height: 40,
-    decoration: ExpressiveTheme.of(context)
-        ? ShapeDecoration(
-            color: Color(subject.color).withValues(alpha: .14),
-            shape: MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
-          )
-        : BoxDecoration(
-            color: Color(subject.color).withValues(alpha: .14),
-            borderRadius: BorderRadius.circular(14),
-          ),
-    child: Icon(
-      Icons.auto_stories_outlined,
-      size: 21,
-      color: Color(subject.color),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final style = SubjectRegistry.resolve(subject.name),
+        theme = Theme.of(context);
+    final color = style.readableColor(theme.brightness);
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: ExpressiveTheme.of(context)
+            ? ShapeDecoration(
+                color: color.withValues(alpha: .14),
+                shape: MaterialShapeBorder(shape: style.shape),
+              )
+            : BoxDecoration(
+                color: color.withValues(alpha: .14),
+                borderRadius: BorderRadius.circular(14),
+              ),
+        child: Icon(style.icon, size: size * .52, color: color),
+      ),
+    );
+  }
 }
 
 class MarkChip extends StatelessWidget {
@@ -225,15 +235,24 @@ class MarkChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message:
-        '${store.t(mark.kind.name)} · ${dateLabel(mark.date, store)}${mark.comment.isEmpty ? '' : '\n${mark.comment}'}',
+        '${store.t(mark.kind.name)} · ${(mark.score / mark.max * 100).toStringAsFixed(1)}% · ${dateLabel(mark.date, store)}${mark.comment.isEmpty ? '' : '\n${mark.comment}'}',
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(
-          ExpressiveTheme.of(context) ? 24 : 12,
-        ),
-      ),
+      decoration: ExpressiveTheme.of(context)
+          ? ShapeDecoration(
+              color: Theme.of(context).colorScheme.secondaryContainer,
+              shape: MaterialShapeBorder(
+                shape: switch (mark.kind) {
+                  MarkKind.fo => MaterialShapes.pill,
+                  MarkKind.sor => MaterialShapes.cookie6Sided,
+                  MarkKind.soch => MaterialShapes.diamond,
+                },
+              ),
+            )
+          : BoxDecoration(
+              color: Theme.of(context).colorScheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
       child: Text(
         '${points(mark.score)}/${points(mark.max)}',
         style: TextStyle(

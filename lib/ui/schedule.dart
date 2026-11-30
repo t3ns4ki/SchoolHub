@@ -1,3 +1,4 @@
+import 'subject_appearance.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import '../core/store.dart';
@@ -172,7 +173,9 @@ class _SchedulePageState extends State<SchedulePage> {
                       width: 4,
                       height: 52,
                       decoration: BoxDecoration(
-                        color: Color(subject.color),
+                        color: SubjectRegistry.resolve(
+                          subject.name,
+                        ).readableColor(Theme.of(context).brightness),
                         borderRadius: BorderRadius.circular(8),
                       ),
                     ),
@@ -192,7 +195,9 @@ class _SchedulePageState extends State<SchedulePage> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
+                    SubjectDot(subject, size: 32),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

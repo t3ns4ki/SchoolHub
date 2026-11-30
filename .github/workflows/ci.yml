@@ -37,6 +37,13 @@ jobs:
           flutter analyze --no-pub lib test
           flutter test --no-pub --concurrency=1
           flutter build linux --release --no-pub
+      - name: Save synthetic UI previews
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: SchoolHub-UI-previews
+          path: build/screenshots/*.png
+          if-no-files-found: warn
       - name: First start with a fresh data directory
         run: |
           mkdir -p "$RUNNER_TEMP/schoolhub-clean-data" "$RUNNER_TEMP/other-working-directory" dist

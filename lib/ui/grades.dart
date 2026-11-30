@@ -1,3 +1,4 @@
+import 'subject_appearance.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core/models.dart';
 import '../core/calculator.dart';
@@ -122,13 +123,16 @@ class _GradesPageState extends State<GradesPage> {
           padding: const EdgeInsets.only(bottom: 18),
           child: SectionCard(
             sub.name,
+            leading: SubjectDot(sub),
             trailing: Text(
               result.coverage == 0
                   ? '—'
                   : '${result.percent.toStringAsFixed(1)}%',
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(color: Color(sub.color)),
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: SubjectRegistry.resolve(
+                  sub.name,
+                ).readableColor(Theme.of(context).brightness),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

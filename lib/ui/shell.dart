@@ -11,7 +11,8 @@ import 'shared.dart';
 import 'motion.dart';
 import 'glass.dart';
 import 'expressive.dart';
-import 'bilimclass_login.dart';
+import 'profile.dart';
+import 'sync_status.dart';
 
 class AppShell extends StatefulWidget {
   final AppStore store;
@@ -79,14 +80,9 @@ class _AppShellState extends State<AppShell> {
       }
     }
   });
-  Future<void> connect() async {
+  Future<void> profile() async {
     if (working || s.busy) return;
-    await showBilimclassLogin(context, s);
-  }
-
-  Future<void> connectKundelik() async {
-    if (working || s.busy) return;
-    await showKundelikLogin(context, s);
+    await showSchoolProfile(context, s);
   }
 
   @override
@@ -107,8 +103,7 @@ class _AppShellState extends State<AppShell> {
       SettingsPage(
         store: s,
         action: action,
-        onConnect: connect,
-        onConnectKundelik: connectKundelik,
+        onProfile: profile,
         onImport: import,
       ),
     ];
@@ -261,7 +256,13 @@ class _AppShellState extends State<AppShell> {
                                               Icons.offline_pin_outlined,
                                               size: 16,
                                             ),
-                                            label: Text(s.t('offline')),
+                                            label: Text(
+                                              s.t(
+                                                s.diary != null && s.canRemember
+                                                    ? 'cachedDiary'
+                                                    : 'currentSession',
+                                              ),
+                                            ),
                                             side: BorderSide.none,
                                             backgroundColor:
                                                 scheme.surfaceContainerLow,
@@ -270,17 +271,12 @@ class _AppShellState extends State<AppShell> {
                                       ),
                                     ),
                                   IconButton(
-                                    key: const ValueKey('connect-kundelik'),
-                                    tooltip: s.t('kundelikConnect'),
-                                    onPressed: s.busy ? null : connectKundelik,
+                                    key: const ValueKey('profile-open'),
+                                    tooltip: s.t('profile'),
+                                    onPressed: s.busy ? null : profile,
                                     icon: const Icon(
                                       Icons.account_circle_outlined,
                                     ),
-                                  ),
-                                  TextButton(
-                                    key: const ValueKey('connect-bilimclass'),
-                                    onPressed: s.busy ? null : connect,
-                                    child: const Text('BilimClass'),
                                   ),
                                   s.busy || working
                                       ? ExpressiveLoader(
@@ -310,6 +306,7 @@ class _AppShellState extends State<AppShell> {
                               style: Theme.of(context).textTheme.labelSmall,
                             ),
                           ),
+                        SyncStatus(store: s, refresh: () => action(s.refresh)),
                         if (s.source == 'kundelik')
                           Padding(
                             padding: const EdgeInsets.symmetric(
@@ -376,16 +373,10 @@ class _AppShellState extends State<AppShell> {
               alignment: WrapAlignment.center,
               children: [
                 FilledButton.icon(
-                  key: const ValueKey('welcome-kundelik'),
-                  onPressed: connectKundelik,
+                  key: const ValueKey('welcome-profile'),
+                  onPressed: profile,
                   icon: const Icon(Icons.account_circle_outlined),
-                  label: Text(s.t('kundelikConnect')),
-                ),
-                FilledButton.icon(
-                  key: const ValueKey('welcome-bilimclass'),
-                  onPressed: connect,
-                  icon: const Icon(Icons.login),
-                  label: Text(s.t('bilimConnect')),
+                  label: Text(s.t('profile')),
                 ),
                 OutlinedButton.icon(
                   onPressed: import,

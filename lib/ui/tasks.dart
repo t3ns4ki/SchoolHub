@@ -68,12 +68,33 @@ class _TasksPageState extends State<TasksPage> {
                         onChanged: (v) => setState(() => subject = v!),
                       ),
                     ),
-                    ...['pending', 'done', 'all'].map(
-                      (key) => ChoiceChip(
-                        label: Text(s.t(key)),
-                        selected: status == key,
-                        onSelected: (_) => setState(() => status = key),
-                      ),
+                    LayoutBuilder(
+                      builder: (context, box) => box.maxWidth >= 500
+                          ? SegmentedButton<String>(
+                              segments: [
+                                for (final key in ['pending', 'done', 'all'])
+                                  ButtonSegment(
+                                    value: key,
+                                    label: Text(s.t(key)),
+                                  ),
+                              ],
+                              selected: {status},
+                              onSelectionChanged: (value) =>
+                                  setState(() => status = value.single),
+                            )
+                          : Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final key in ['pending', 'done', 'all'])
+                                  ChoiceChip(
+                                    label: Text(s.t(key)),
+                                    selected: status == key,
+                                    onSelected: (_) =>
+                                        setState(() => status = key),
+                                  ),
+                              ],
+                            ),
                     ),
                   ],
                 ),
@@ -248,11 +269,32 @@ class TaskTile extends StatelessWidget {
         ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            '$subject · ${dateLabel(task.due, store)} ${timeLabel(task.due)}${task.personal ? ' · ${store.t('personal')}' : ''}',
-            style: TextStyle(
-              color: overdue ? Theme.of(context).colorScheme.error : null,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (task.subject.isNotEmpty && store.diary != null) ...[
+                    SubjectDot(store.diary!.subject(task.subject), size: 24),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Text(
+                      subject,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${dateLabel(task.due, store)} ${timeLabel(task.due)}${task.personal ? ' · ${store.t('personal')}' : ''}',
+                style: TextStyle(
+                  color: overdue ? Theme.of(context).colorScheme.error : null,
+                ),
+              ),
+            ],
           ),
         ),
         trailing: const Icon(Icons.chevron_right),

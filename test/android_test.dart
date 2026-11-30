@@ -141,7 +141,14 @@ void main() {
             await tester.pumpAndSettle();
           }
         }
-        await tester.tap(find.byKey(const ValueKey('connect-bilimclass')));
+        await tester.tap(find.byKey(const ValueKey('profile-open')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('platform-login-bilimclass')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('platform-login-bilimclass')),
+        );
         await tester.pumpAndSettle();
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
         await tester.enterText(

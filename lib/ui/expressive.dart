@@ -430,7 +430,15 @@ class ExpressiveMedallion extends StatelessWidget {
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: c.secondaryContainer,
-            shape: MaterialShapeBorder(shape: MaterialShapes.cookie6Sided),
+            shape: MaterialShapeBorder(
+              shape: [
+                MaterialShapes.cookie6Sided,
+                MaterialShapes.flower,
+                MaterialShapes.clover4Leaf,
+                MaterialShapes.sunny,
+                MaterialShapes.arch,
+              ][icon.codePoint % 5],
+            ),
           ),
           child: Icon(icon, size: size * .42, color: c.onSecondaryContainer),
         ),

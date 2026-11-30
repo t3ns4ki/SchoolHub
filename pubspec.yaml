@@ -21,6 +21,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/platforms/
     - assets/demo.json
     - assets/branding/avatar.png
     - assets/fonts/Roboto-LICENSE.txt

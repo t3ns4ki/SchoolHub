@@ -20,8 +20,9 @@ class LoginStore extends AppStore {
   Completer<void>? pending;
   String? submittedLogin, submittedPassword;
   bool? submittedRemember, submittedPasswordConsent;
+  bool storageUnlocked = true;
   @override
-  bool get canRemember => true;
+  bool get canRemember => storageUnlocked;
   SavedBilimclassLogin? saved;
   @override
   Future<SavedBilimclassLogin?> savedBilimclassLogin() async => saved;
@@ -87,7 +88,12 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(SchoolHub(store: store));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('connect-bilimclass')));
+      await tester.tap(find.byKey(const ValueKey('profile-open')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('platform-login-bilimclass')),
+      );
+      await tester.tap(find.byKey(const ValueKey('platform-login-bilimclass')));
       await tester.pumpAndSettle();
       final remember = find.byKey(const ValueKey('remember-session'));
       final passwordConsent = find.byKey(const ValueKey('remember-password'));
@@ -180,7 +186,14 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('welcome-bilimclass')));
+        await tester.tap(find.byKey(const ValueKey('profile-open')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('platform-login-bilimclass')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('platform-login-bilimclass')),
+        );
         await tester.pumpAndSettle();
         final login = find.byKey(const ValueKey('bilim-login'));
         await tester.runAsync(() async {
@@ -244,7 +257,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsNothing);
         store.pending = Completer<void>();
-        await tester.tap(find.byKey(const ValueKey('connect-bilimclass')));
+        await tester.tap(find.byKey(const ValueKey('profile-open')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('platform-login-bilimclass')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('platform-login-bilimclass')),
+        );
         await tester.pumpAndSettle();
         await tester.enterText(login, 'local-student');
         await tester.enterText(password, 'local-only-password');

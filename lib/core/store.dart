@@ -16,6 +16,8 @@ import '../data/kundelik.dart';
 import '../data/source.dart';
 import '../data/bilimclass_login_vault.dart';
 import 'calculator.dart';
+import 'app_info.dart';
+import 'bug_report.dart';
 import 'models.dart';
 import 'strings.dart';
 import 'failures.dart';
@@ -30,6 +32,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   final platformAccounts = <String, Diary>{};
   String lastProvider = 'kundelik';
   String? securityError;
+  String supportEmail = AppInfo.supportEmail;
   bool get canRemember => vault?.unlocked == true;
   bool get vaultLocked => vault?.hasEncryptedData == true && !canRemember;
   bool connectedTo(String provider) =>
@@ -270,6 +273,17 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     syncError = null;
   }
 
+  Future<void> rememberPlatform(String provider) async {
+    if (!{'kundelik', 'bilimclass'}.contains(provider)) {
+      throw const VaultFailure('vaultCorrupted');
+    }
+    lastProvider = provider;
+    if (db is WorkspaceDatabase) {
+      await _workspace.raw.put({'lastProvider': provider});
+    }
+    if (!_disposed) notifyListeners();
+  }
+
   Future<void> selectPlatform(String provider) async {
     if (!{'kundelik', 'bilimclass'}.contains(provider)) {
       throw const VaultFailure('vaultCorrupted');
@@ -401,6 +415,10 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     personal = Map<String, dynamic>.from(data['personal'] as Map);
     notified = Map<String, dynamic>.from(kv['notified'] as Map? ?? {});
     final settings = kv['settings'] as Map? ?? {};
+    final recipient = settings['supportEmail'];
+    if (recipient is String && validSupportEmail(recipient)) {
+      supportEmail = recipient;
+    }
     language = settings['language'] as String? ?? 'ru';
     theme = settings['theme'] as String? ?? 'system';
     design = settings['design'] == 'liquidGlass'
@@ -470,6 +488,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     try {
       await db.put({
         'settings': {
+          'supportEmail': supportEmail,
           'language': language,
           'theme': theme,
           'design': design,
@@ -495,6 +514,18 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         _settingsIdle?.complete();
         _settingsIdle = null;
       }
+    }
+  }
+
+  Future<void> setSupportEmail(String email) async {
+    if (!validSupportEmail(email)) throw const AppFailure('bugConfigInvalid');
+    final before = supportEmail;
+    supportEmail = email;
+    try {
+      await persistSettings();
+    } catch (_) {
+      supportEmail = before;
+      rethrow;
     }
   }
 
@@ -1138,6 +1169,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         backgroundPath = '';
         glassEffect = 'blur';
         backgroundBlur = 18;
+        supportEmail = AppInfo.supportEmail;
         language = 'ru';
         theme = 'system';
         seed = 0xff486b45;

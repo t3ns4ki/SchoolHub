@@ -84,7 +84,12 @@ void main() {
       addTearDown(store.dispose);
       await tester.pumpWidget(SchoolHub(store: store));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('connect-kundelik')));
+      await tester.tap(find.byKey(const ValueKey('profile-open')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('platform-login-kundelik')),
+      );
+      await tester.tap(find.byKey(const ValueKey('platform-login-kundelik')));
       await tester.pumpAndSettle();
       final login = find.byKey(const ValueKey('kundelik-login'));
       final password = find.byKey(const ValueKey('kundelik-password'));

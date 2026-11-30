@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'dart:io';
 import 'safe_input.dart';
+import '../core/bug_report.dart' show validSupportEmail;
 
 class Desktop {
   static const channel = MethodChannel('io.github.t3ns4ki.SchoolHub/desktop');
@@ -83,7 +84,11 @@ class Desktop {
     if (uri.scheme != 'mailto' ||
         uri.userInfo.isNotEmpty ||
         uri.host.isNotEmpty ||
-        uri.toString().length > 24000) {
+        uri.toString().length > 24000 ||
+        !validSupportEmail(uri.path) ||
+        uri.queryParametersAll.keys.any(
+          (key) => key != 'subject' && key != 'body',
+        )) {
       throw ArgumentError('Invalid mail request');
     }
     await channel.invokeMethod('composeEmail', {'uri': uri.toString()});

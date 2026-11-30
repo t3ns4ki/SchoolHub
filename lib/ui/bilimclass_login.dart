@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/store.dart';
+import 'motion.dart';
 
 Future<void> showBilimclassLogin(BuildContext context, AppStore store) =>
     _showSchoolLogin(context, store, 'bilimclass');
@@ -35,6 +36,7 @@ class _SchoolLoginState extends State<_SchoolLogin> {
   bool working = false, visible = false, loadingSaved = true, hasSaved = false;
   String? error;
   bool rememberMe = false, rememberPassword = false;
+  bool _wasUnlocked = false;
   AppStore get s => widget.store;
   bool get kundelik => widget.provider == 'kundelik';
   String get prefix => kundelik ? 'kundelik' : 'bilim';
@@ -43,7 +45,22 @@ class _SchoolLoginState extends State<_SchoolLogin> {
   @override
   void initState() {
     super.initState();
+    _wasUnlocked = s.canRemember;
     loadSaved();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SchoolLogin oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_wasUnlocked && !s.canRemember) {
+      login.clear();
+      password.clear();
+      hasSaved = false;
+      visible = false;
+      rememberMe = false;
+      rememberPassword = false;
+    }
+    _wasUnlocked = s.canRemember;
   }
 
   Future<void> loadSaved() async {
@@ -51,7 +68,7 @@ class _SchoolLoginState extends State<_SchoolLogin> {
       final saved = await (kundelik
           ? s.savedKundelikLogin()
           : s.savedBilimclassLogin());
-      if (mounted && saved != null) {
+      if (mounted && saved != null && s.canRemember) {
         login.text = saved.login;
         password.text = saved.password;
         hasSaved = true;
@@ -249,6 +266,38 @@ class _SchoolLoginState extends State<_SchoolLogin> {
                 ],
                 if (working || loadingSaved) ...[
                   const SizedBox(height: 20),
+                  Center(
+                    child: ExpressiveLoader(
+                      size: 52,
+                      animated: s.animations,
+                      label: s.t('loading'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Semantics(
+                    label: s.t('loading'),
+                    child: Column(
+                      children: [
+                        for (final width in [1.0, .72, .88])
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: FractionallySizedBox(
+                              widthFactor: width,
+                              child: Container(
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   const LinearProgressIndicator(),
                 ],
               ],

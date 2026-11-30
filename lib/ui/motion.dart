@@ -32,6 +32,9 @@ class _ExpressiveLoaderState extends State<ExpressiveLoader>
     MaterialShapes.cookie6Sided,
     MaterialShapes.cookie9Sided,
     MaterialShapes.pill,
+    MaterialShapes.clover4Leaf,
+    MaterialShapes.flower,
+    MaterialShapes.sunny,
   ];
   @override
   void didChangeDependencies() {

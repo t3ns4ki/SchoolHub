@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/store.dart';
 import '../data/desktop.dart';
 import 'shared.dart';
+import 'bug_report.dart';
+import '../core/app_info.dart';
 import 'expressive.dart';
 import 'glass.dart';
 
@@ -12,13 +14,12 @@ typedef RunAction =
 class SettingsPage extends StatelessWidget {
   final AppStore store;
   final RunAction action;
-  final VoidCallback? onConnect, onImport, onConnectKundelik;
+  final VoidCallback? onProfile, onImport;
   const SettingsPage({
     super.key,
     required this.store,
     required this.action,
-    this.onConnect,
-    this.onConnectKundelik,
+    this.onProfile,
     this.onImport,
   });
   @override
@@ -29,134 +30,16 @@ class SettingsPage extends StatelessWidget {
         const SizedBox(height: 20),
         PageHeading(s.t('settings')),
         SectionCard(
-          'Күнделік',
+          s.t('profile'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                s.source == 'kundelik'
-                    ? s.kundelikConnected
-                          ? s.t('kundelikConnected')
-                          : s.t('kundelikCached')
-                    : s.t('kundelikLoginHint'),
-              ),
-              if (s.source == 'kundelik' && s.diary != null) ...[
-                const SizedBox(height: 8),
-                Text('${s.diary!.name} · ${s.diary!.group}'),
-              ],
-              if (s.syncError != null && s.source == 'kundelik') ...[
-                const SizedBox(height: 8),
-                Text(
-                  s.t(s.syncError!),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
+              Text(s.t('choosePlatform')),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    onPressed: s.busy ? null : onConnectKundelik,
-                    icon: const Icon(Icons.login),
-                    label: Text(s.t('kundelikConnect')),
-                  ),
-                  if (s.source == 'kundelik')
-                    TextButton(
-                      onPressed: s.busy
-                          ? null
-                          : () async {
-                              final confirmed = await showDialog<bool>(
-                                context: context,
-                                builder: (c) => AlertDialog(
-                                  title: Text(s.t('kundelikDisconnect')),
-                                  content: Text(s.t('kundelikDisconnectHint')),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(c, false),
-                                      child: Text(s.t('cancel')),
-                                    ),
-                                    FilledButton(
-                                      onPressed: () => Navigator.pop(c, true),
-                                      child: Text(s.t('kundelikDisconnect')),
-                                    ),
-                                  ],
-                                ),
-                              );
-                              if (confirmed == true) {
-                                await action(s.disconnectAccount);
-                              }
-                            },
-                      child: Text(s.t('kundelikDisconnect')),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        SectionCard(
-          'BilimClass',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                s.source == 'bilimclass'
-                    ? s.bilimclassConnected
-                          ? s.t('bilimConnected')
-                          : s.t('bilimCached')
-                    : s.t('bilimLoginHint'),
-              ),
-              if (s.source == 'bilimclass' && s.diary != null) ...[
-                const SizedBox(height: 8),
-                Text('${s.diary!.name} · ${s.diary!.group}'),
-              ],
-              if (s.syncError != null && s.source == 'bilimclass') ...[
-                const SizedBox(height: 8),
-                Text(
-                  s.t(s.syncError!),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    onPressed: s.busy ? null : onConnect,
-                    icon: const Icon(Icons.login),
-                    label: Text(s.t('bilimConnect')),
-                  ),
-                  if (s.source == 'bilimclass')
-                    TextButton(
-                      onPressed: s.busy
-                          ? null
-                          : () async {
-                              final confirmed = await showDialog<bool>(
-                                context: context,
-                                builder: (c) => AlertDialog(
-                                  title: Text(s.t('bilimDisconnect')),
-                                  content: Text(s.t('bilimDisconnectHint')),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(c, false),
-                                      child: Text(s.t('cancel')),
-                                    ),
-                                    FilledButton(
-                                      onPressed: () => Navigator.pop(c, true),
-                                      child: Text(s.t('bilimDisconnect')),
-                                    ),
-                                  ],
-                                ),
-                              );
-                              if (confirmed == true) {
-                                await action(s.disconnectBilimclass);
-                              }
-                            },
-                      child: Text(s.t('bilimDisconnect')),
-                    ),
-                ],
+              FilledButton.icon(
+                onPressed: s.busy ? null : onProfile,
+                icon: const Icon(Icons.account_circle_outlined),
+                label: Text(s.t('profile')),
               ),
             ],
           ),
@@ -226,6 +109,23 @@ class SettingsPage extends StatelessWidget {
                       },
                 icon: const Icon(Icons.no_accounts_outlined),
                 label: Text(s.t('forgetAllSaved')),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        SectionCard(
+          s.t('support'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(s.t('bugHint')),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                key: const ValueKey('report-bug'),
+                onPressed: () => showBugReport(context, s),
+                icon: const Icon(Icons.bug_report_outlined),
+                label: Text(s.t('reportBug')),
               ),
             ],
           ),
@@ -649,7 +549,7 @@ class SettingsPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'SchoolHub 0.2.2',
+                'SchoolHub ${AppInfo.version}',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
@@ -669,7 +569,7 @@ class SettingsPage extends StatelessWidget {
                 onPressed: () => showLicensePage(
                   context: context,
                   applicationName: 'SchoolHub',
-                  applicationVersion: '0.2.2',
+                  applicationVersion: AppInfo.version,
                   applicationLegalese: '© 2026 t3ns4ki · GPL-3.0-only',
                 ),
                 child: Text(s.t('licenses')),

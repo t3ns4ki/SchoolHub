@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PATTERNS = {
     'GitHub credential': rb'(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})',
+    'private school email': rb'[A-Za-z0-9._%+-]+@fizmat\.kz',
     'private key': rb'-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----',
     'AWS access key': rb'\b(?:AKIA|ASIA)[A-Z0-9]{16}\b',
     'Slack credential': rb'\bxox[baprs]-[A-Za-z0-9-]{20,}',
