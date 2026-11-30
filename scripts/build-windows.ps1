@@ -38,6 +38,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
     $versionText = (Select-String '^version: ' pubspec.yaml).Line.Substring(9)
     $version, $buildNumber = $versionText.Split('+')
+    $numericVersion = $version.Split('-')[0]
     $env:SCHOOLHUB_SQLITE_TEST_LIBRARY = Join-Path $project 'windows/vendor/sqlite3.dll'
     $expected = ((Get-Content windows/vendor/README.md | Select-String '^DLL SHA-256: ').Line).Substring(13)
     if ((Get-FileHash $env:SCHOOLHUB_SQLITE_TEST_LIBRARY -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'SQLite checksum mismatch' }
@@ -108,7 +109,7 @@ try {
         $lines.Add('RMDir "$INSTDIR\' + $relative + '"')
     }
     $lines | Set-Content $uninstallFiles -Encoding utf8
-    & $compiler "/DUNINSTALL_FILES=$uninstallFiles" "/DAPP_VERSION=$version" "/DPRODUCT_VERSION=$version.$buildNumber" "/DOUTPUT_FILE=$setup" "/DBUNDLE_DIR=$bundle" "/DICON_FILE=$project/windows/runner/resources/app_icon.ico" scripts/windows-installer.nsi
+    & $compiler "/DUNINSTALL_FILES=$uninstallFiles" "/DAPP_VERSION=$version" "/DPRODUCT_VERSION=$numericVersion.$buildNumber" "/DOUTPUT_FILE=$setup" "/DBUNDLE_DIR=$bundle" "/DICON_FILE=$project/windows/runner/resources/app_icon.ico" scripts/windows-installer.nsi
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
     $installed = Join-Path $testRoot 'Installed App'
     $setupProcess = Start-Process $setup -ArgumentList @('/S', "/D=$installed") -Wait -PassThru

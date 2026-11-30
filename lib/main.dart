@@ -11,6 +11,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'core/store.dart';
 import 'data/database.dart';
+import 'data/encrypted_vault.dart';
 import 'data/desktop.dart';
 import 'data/bilimclass_login_vault.dart';
 import 'core/models.dart';
@@ -74,6 +75,22 @@ Future<void> main(List<String> arguments) async {
   }
 }
 
+/// A disposable diagnostic key, never used by normal application startup.
+class _SelfTestKeys extends TokenVault {
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String token) async {
+    value = token;
+  }
+
+  @override
+  Future<void> clear() async {
+    value = null;
+  }
+}
+
 /// Runs on the real Linux engine and uses an isolated temporary database.
 /// It never replaces a user's diary or writes to the account token vault.
 Future<void> _selfTest({
@@ -127,8 +144,28 @@ Future<void> _selfTest({
       throw StateError('Native secure storage deletion failed');
     }
   }
-  final store = AppStore(db);
+  final TokenVault diagnosticKey = checkVault
+      ? ProtectedKeyStore()
+      : _SelfTestKeys();
+  if (checkVault && await diagnosticKey.read() != null) {
+    throw StateError(
+      'Encryption diagnostics require an empty disposable key slot',
+    );
+  }
+  final privateBase = await Desktop.vaultDirectory(
+    Platform.isWindows
+        ? '${await Desktop.dataDirectory()}/data'
+        : '${temp.path}/data',
+  );
+  final cipherPath =
+      '$privateBase/diagnostic-${DateTime.now().microsecondsSinceEpoch}';
+  final store = AppStore(
+    db,
+    encryptedVault: EncryptedVault(cipherPath, keyStore: diagnosticKey),
+  );
   await store.init();
+  if (!store.canRemember)
+    throw StateError('Diagnostic encryption backend unavailable');
   await store.demo();
   store.design = glass ? 'liquidGlass' : 'materialYou';
   if (glass) {
@@ -152,7 +189,10 @@ Future<void> _selfTest({
     personal: true,
   );
   await store.updateTask(task, done: true, note: 'persistence check');
-  final reloaded = AppStore(db);
+  final reloaded = AppStore(
+    db,
+    encryptedVault: EncryptedVault(cipherPath, keyStore: diagnosticKey),
+  );
   await reloaded.init();
   if (!reloaded.isDone(task.id) ||
       reloaded.note(task.id) != 'persistence check' ||
@@ -160,7 +200,7 @@ Future<void> _selfTest({
       reloaded.design != store.design ||
       reloaded.backgroundPath != store.backgroundPath ||
       reloaded.glassEffect != store.glassEffect) {
-    throw StateError('SQLite persistence failed');
+    throw StateError('Encrypted workspace persistence failed');
   }
   reloaded.dispose();
   final appearance = await Desktop.appearance();
@@ -180,7 +220,9 @@ Future<void> _selfTest({
   runApp(SchoolHub(store: store));
   Timer(const Duration(seconds: 20), () async {
     runApp(const SizedBox.shrink());
+    await store.vault!.reset();
     store.dispose();
+    await Directory(cipherPath).delete(recursive: true);
     await temp.delete(recursive: true);
     if (reportPath != null) {
       await File(reportPath).writeAsString(

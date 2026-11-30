@@ -1,3 +1,4 @@
+import 'support/native_stub.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,11 +17,7 @@ void main() {
     temp = await Directory.systemTemp.createTemp('schoolhub-test-');
     db = await LocalDatabase.open(directory: temp.path);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          Desktop.channel,
-          (call) async =>
-              call.method == 'appearance' ? <String, dynamic>{} : null,
-        );
+        .setMockMethodCallHandler(Desktop.channel, NativeStub().call);
   });
   tearDown(() async {
     await temp.delete(recursive: true);
@@ -116,7 +113,7 @@ void main() {
       expect(store.diary!.marks.length, 56);
       expect(store.isDone(store.tasks.first.id), isTrue);
       expect(store.busy, isFalse);
-      expect((await db.load())['kv']['diary']['marks'].length, 56);
+      expect((await store.db.load())['kv']['diary']['marks'].length, 56);
       store.dispose();
     },
   );
@@ -136,7 +133,7 @@ void main() {
       await file.writeAsString(jsonEncode(data));
       await expectLater(store.refresh(), throwsFormatException);
       expect(store.diary!.toJson(), original);
-      expect((await db.load())['kv']['diary'], original);
+      expect((await store.db.load())['kv']['diary'], original);
       final otherQuarter = Map<String, dynamic>.from(data);
       otherQuarter['marks'] = [
         ...Diary.parse(fixture).toJson()['marks'] as List,

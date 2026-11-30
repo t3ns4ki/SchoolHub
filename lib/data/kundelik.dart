@@ -276,6 +276,34 @@ class KundelikClient implements DiaryAccountClient {
   }
 
   @override
+  Map<String, dynamic> exportSession() {
+    if (!authenticated) throw failure('SessionExpired');
+    return {
+      'provider': 'kundelik',
+      'version': 1,
+      'accountKey': _account,
+      'access': _access,
+    };
+  }
+
+  @override
+  void restoreSession(Map<String, dynamic> value) {
+    if (_closed || value['provider'] != 'kundelik' || value['version'] != 1) {
+      throw failure('Response');
+    }
+    final account = _identity({'id': value['accountKey']}),
+        token = value['access'];
+    if (token is! String ||
+        token.isEmpty ||
+        token.length > 16384 ||
+        token.codeUnits.any((c) => c < 33 || c > 126)) {
+      throw failure('Response');
+    }
+    _account = account;
+    _access = token;
+  }
+
+  @override
   void close() {
     _closed = true;
     _access = null;

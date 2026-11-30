@@ -1,3 +1,4 @@
+import '../support/native_stub.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -6,23 +7,29 @@ import 'package:schoolhub/core/models.dart';
 import 'package:schoolhub/core/store.dart';
 import 'package:schoolhub/data/bilimclass_login_vault.dart';
 import 'package:schoolhub/data/database.dart';
+import 'package:schoolhub/data/encrypted_vault.dart';
 import 'package:schoolhub/data/desktop.dart';
 import '../bilimclass_test.dart' show Fixture;
 import '../bilimclass_credentials_test.dart' show MemoryVault;
 
-class GatedDatabase extends LocalDatabase {
+class GatedVault extends EncryptedVault {
   Completer<void>? gate;
   final reached = Completer<void>();
-  GatedDatabase(super.path);
+  GatedVault(super.path, {super.keyStore}) : super(protector: _protect);
+  static Future<void> _protect(String _, bool _) async {}
   @override
-  Future<void> put(Map<String, dynamic> values) async {
+  Future<void> update(
+    String provider,
+    Set<String> roles,
+    FutureOr<void> Function(Map<String, Map<String, dynamic>>) change,
+  ) async {
     if (gate != null &&
-        values.containsKey('diary') &&
-        !values.containsKey('source')) {
+        roles.contains('sessions') &&
+        !roles.contains('credentials')) {
       if (!reached.isCompleted) reached.complete();
       await gate!.future;
     }
-    await super.put(values);
+    await super.update(provider, roles, change);
   }
 }
 
@@ -45,10 +52,7 @@ void main() {
   final stores = <AppStore>[];
   setUp(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          Desktop.channel,
-          (c) async => c.method == 'appearance' ? <String, dynamic>{} : null,
-        );
+        .setMockMethodCallHandler(Desktop.channel, NativeStub().call);
     temp = await Directory.systemTemp.createTemp(
       'schoolhub-isolated-security-',
     );
@@ -63,11 +67,12 @@ void main() {
     stores.clear();
     await temp.delete(recursive: true);
   });
-  AppStore create(LocalDatabase database) {
+  AppStore create(LocalDatabase database, {EncryptedVault? encryptedVault}) {
     final s = AppStore(
       database,
       bilimclassFactory: api.client,
       loginVault: vault,
+      encryptedVault: encryptedVault,
     );
     stores.add(s);
     return s;
@@ -114,23 +119,24 @@ void main() {
     'source changes withdraw account notifications and reset persisted IDs',
     () async {
       final calls = <String>[];
+      final native = NativeStub();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(Desktop.channel, (call) async {
             if (call.method == 'clearNotifications') {
               calls.addAll((call.arguments['ids'] as List).cast<String>());
             }
-            return call.method == 'appearance' ? <String, dynamic>{} : null;
+            return native.call(call);
           });
       final s = create(db);
       await s.init();
       s.notified['synthetic-account-a-task'] = 'fake-date';
       await s.connectBilimclass('fixture-a', 'fake-password-a');
       expect(calls, contains('synthetic-account-a-task'));
-      expect((await db.load())['kv']['notified'], isEmpty);
+      expect(s.notified, isEmpty);
       s.notified['synthetic-logout-task'] = 'fake-date';
       await s.disconnectBilimclass();
       expect(calls, contains('synthetic-logout-task'));
-      expect((await db.load())['kv']['notified'], isEmpty);
+      expect(s.notified, isEmpty);
     },
   );
 
@@ -144,12 +150,17 @@ void main() {
       api.user = 2;
       database.fail = true;
       await expectLater(
-        s.connectBilimclass('fixture-b', 'fake-password-b'),
+        s.connectBilimclass(
+          'fixture-b',
+          'fake-password-b',
+          rememberMe: true,
+          rememberPassword: true,
+        ),
         throwsStateError,
       );
       expect(s.bilimclassConnected, isTrue);
-      expect((await vault.read())!.accountKey, s.sourcePath);
-      expect((await db.load())['kv']['sourcePath'], s.sourcePath);
+      expect((await s.savedBilimclassLogin())!.accountKey, s.sourcePath);
+      expect((await s.db.load())['kv']['sourcePath'], s.sourcePath);
       expect(s.sourcePath, contains(':2:'));
     },
   );
@@ -175,8 +186,8 @@ void main() {
   test(
     'source changes cannot race a pending authenticated refresh commit',
     () async {
-      final gated = GatedDatabase(db.path);
-      final s = create(gated);
+      final gated = GatedVault('${temp.path}/data', keyStore: MemoryVault());
+      final s = create(db, encryptedVault: gated);
       await s.init();
       await s.connectBilimclass('fixture-a', 'fake-password-a');
       await Future<void>.delayed(const Duration(seconds: 10));
@@ -199,7 +210,7 @@ void main() {
       );
       expect(s.source, 'bilimclass');
       expect(
-        jsonEncode((await db.load())['kv']['diary']),
+        jsonEncode((await s.db.load())['kv']['diary']),
         jsonEncode(s.diary!.toJson()),
       );
     },

@@ -110,7 +110,7 @@ class LocalDatabase {
           db.execute('BEGIN IMMEDIATE');
           try {
             if (db.select('PRAGMA user_version').first.values.first as int >
-                2) {
+                3) {
               throw StateError('A newer database version is required');
             }
             db.execute(
@@ -138,7 +138,7 @@ class LocalDatabase {
                 'ALTER TABLE personal_scoped_migration RENAME TO personal',
               );
             }
-            db.execute('PRAGMA user_version=2');
+            db.execute('PRAGMA user_version=3');
             db.execute('COMMIT');
           } catch (_) {
             db.execute('ROLLBACK');
@@ -151,6 +151,65 @@ class LocalDatabase {
         if (op == 'compact') {
           db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
           db.execute('VACUUM');
+          return null;
+        }
+        if (op == 'publicLoad') {
+          return {
+            'kv': {
+              for (final row in db.select(
+                "SELECT key,value FROM kv WHERE key IN ('settings','workspace','lastProvider')",
+              ))
+                row['key'] as String: jsonDecode(row['value'] as String),
+            },
+            'personal': <String, dynamic>{},
+          };
+        }
+        if (op == 'hasPrivate') {
+          return db
+                  .select(
+                    "SELECT 1 FROM kv WHERE key IN ('diary','sourcePath','notified') LIMIT 1",
+                  )
+                  .isNotEmpty ||
+              db.select('SELECT 1 FROM personal LIMIT 1').isNotEmpty;
+        }
+        if (op == 'migrationDump') {
+          final rows = db.select(
+            'SELECT owner,id,done,note,task FROM personal',
+          );
+          if (rows.length > 20000) {
+            throw const FormatException('Migration exceeds the record limit');
+          }
+          return {
+            'kv': {
+              for (final row in db.select('SELECT key,value FROM kv'))
+                row['key'] as String: jsonDecode(row['value'] as String),
+            },
+            'personalRows': [
+              for (final row in rows)
+                {
+                  'owner': row['owner'],
+                  'id': row['id'],
+                  'done': row['done'] == 1,
+                  'note': row['note'],
+                  'task': row['task'] == null
+                      ? null
+                      : jsonDecode(row['task'] as String),
+                },
+            ],
+          };
+        }
+        if (op == 'clearMigrated') {
+          db.execute('BEGIN IMMEDIATE');
+          try {
+            db.execute(
+              "DELETE FROM kv WHERE key IN ('diary','source','sourcePath','importedAt','notified')",
+            );
+            db.execute('DELETE FROM personal');
+            db.execute('COMMIT');
+          } catch (_) {
+            db.execute('ROLLBACK');
+            rethrow;
+          }
           return null;
         }
         if (op == 'load') {
@@ -238,6 +297,15 @@ class LocalDatabase {
         db.dispose();
       }
     });
+  }
+
+  Future<Map<String, dynamic>> publicData() async =>
+      Map<String, dynamic>.from(await _run('publicLoad') as Map);
+  Future<bool> hasPrivateData() async => await _run('hasPrivate') == true;
+  Future<Map<String, dynamic>> privateMigrationData() async =>
+      Map<String, dynamic>.from(await _run('migrationDump') as Map);
+  Future<void> clearMigratedPrivateData() async {
+    await _run('clearMigrated');
   }
 
   Future<Map<String, dynamic>> load({String? owner}) async =>

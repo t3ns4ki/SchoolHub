@@ -1,3 +1,4 @@
+import 'support/native_stub.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
@@ -26,8 +27,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           Desktop.channel,
-          (call) async =>
-              call.method == 'appearance' ? <String, dynamic>{} : null,
+          NativeStub().call,
         );
   });
   for (final (size, language, theme, design) in [

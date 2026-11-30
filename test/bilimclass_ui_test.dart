@@ -35,7 +35,12 @@ class LoginStore extends AppStore {
   }
 
   @override
-  Future<void> connectBilimclass(String login, String password) async {
+  Future<void> connectBilimclass(
+    String login,
+    String password, {
+    bool rememberMe = false,
+    bool rememberPassword = false,
+  }) async {
     submittedLogin = login;
     submittedPassword = password;
     if (pending != null) return pending!.future;

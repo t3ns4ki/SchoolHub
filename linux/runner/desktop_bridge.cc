@@ -135,6 +135,17 @@ void method(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   } else if (std::strcmp(name, "appearance") == 0) {
     g_autoptr(GTask) task = g_task_new(nullptr, nullptr, appearance_complete, g_object_ref(call));
     g_task_run_in_thread(task, appearance_worker);
+  } else if (std::strcmp(name, "composeEmail") == 0) {
+    const char* uri = string_arg(call, "uri");
+    if (!g_str_has_prefix(uri, "mailto:") || std::strlen(uri) > 24000 || !g_utf8_validate(uri, -1, nullptr)) {
+      failure(call, "MAIL_URI", "Invalid mail request"); return;
+    }
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(uri); *p; ++p) {
+      if (*p < 32 || *p == 127) { failure(call, "MAIL_URI", "Invalid mail request"); return; }
+    }
+    g_autoptr(GError) error = nullptr;
+    if (gtk_show_uri_on_window(window, uri, GDK_CURRENT_TIME, &error)) success(call);
+    else failure(call, "MAIL_UNAVAILABLE", "No mail application is available");
   } else if (std::strcmp(name, "open") == 0) {
     const char* uri = string_arg(call, "uri");
     if (!g_str_has_prefix(uri, "https://")) { failure(call, "URI", "Only HTTPS links may be opened"); return; }
@@ -158,12 +169,13 @@ void method(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     g_application_send_notification(G_APPLICATION(gtk_window_get_application(window)), string_arg(call, "id"), notification);
     success(call);
   } else if (g_str_has_prefix(name, "secret")) {
+    const char* item_id = std::strcmp(string_arg(call, "slot"), "data-key") == 0 ? "io.github.t3ns4ki.SchoolHub.data-key.v1" : kAppId;
     if (std::strcmp(name, "secretWrite") == 0) {
       const char* token = string_arg(call, "token");
       if (std::strlen(token) == 0 || std::strlen(token) > 16384) { failure(call, "TOKEN", "Invalid token"); return; }
-      secret_password_store(token_schema(), SECRET_COLLECTION_DEFAULT, "SchoolHub BilimClass sign-in", token, nullptr, secret_complete, g_object_ref(call), "application", kAppId, nullptr);
-    } else if (std::strcmp(name, "secretRead") == 0) { secret_password_lookup(token_schema(), nullptr, secret_complete, g_object_ref(call), "application", kAppId, nullptr); }
-    else if (std::strcmp(name, "secretClear") == 0) { secret_password_clear(token_schema(), nullptr, secret_complete, g_object_ref(call), "application", kAppId, nullptr); }
+      secret_password_store(token_schema(), SECRET_COLLECTION_DEFAULT, "SchoolHub protected local data", token, nullptr, secret_complete, g_object_ref(call), "application", item_id, nullptr);
+    } else if (std::strcmp(name, "secretRead") == 0) { secret_password_lookup(token_schema(), nullptr, secret_complete, g_object_ref(call), "application", item_id, nullptr); }
+    else if (std::strcmp(name, "secretClear") == 0) { secret_password_clear(token_schema(), nullptr, secret_complete, g_object_ref(call), "application", item_id, nullptr); }
     else { fl_method_call_respond_not_implemented(call, nullptr); }
   } else { fl_method_call_respond_not_implemented(call, nullptr); }
 }

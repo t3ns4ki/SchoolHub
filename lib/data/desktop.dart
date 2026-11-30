@@ -74,6 +74,21 @@ class Desktop {
       );
   static Future<Map<String, dynamic>> iconInfo() async =>
       Map<String, dynamic>.from(await channel.invokeMethod('iconInfo') as Map);
+  static Future<String> vaultDirectory(String defaultPath) async =>
+      Platform.isAndroid
+      ? (await channel.invokeMethod<String>('vaultDirectory'))!
+      : defaultPath;
+
+  static Future<void> composeEmail(Uri uri) async {
+    if (uri.scheme != 'mailto' ||
+        uri.userInfo.isNotEmpty ||
+        uri.host.isNotEmpty ||
+        uri.toString().length > 24000) {
+      throw ArgumentError('Invalid mail request');
+    }
+    await channel.invokeMethod('composeEmail', {'uri': uri.toString()});
+  }
+
   static Future<void> open(String url) async {
     final uri = Uri.parse(url);
     if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) {

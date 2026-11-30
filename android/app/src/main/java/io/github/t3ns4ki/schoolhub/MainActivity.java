@@ -147,6 +147,21 @@ public class MainActivity extends FlutterActivity {
                     }
                     return null;
                 }); break;
+            case "vaultDirectory": {
+                File vault = new File(getNoBackupFilesDir(), "schoolhub-vault");
+                if ((!vault.isDirectory() && !vault.mkdirs()) || !vault.setReadable(false, false) || !vault.setReadable(true, true) || !vault.setWritable(false, false) || !vault.setWritable(true, true) || !vault.setExecutable(false, false) || !vault.setExecutable(true, true)) {
+                    result.error("PRIVATE_PATH", "Private storage unavailable", null); break;
+                }
+                result.success(vault.getAbsolutePath()); break;
+            }
+            case "composeEmail":
+                try {
+                    String uri = text(call, "uri");
+                    Uri target = Uri.parse(uri);
+                    if (!"mailto".equals(target.getScheme()) || uri.length() > 24000 || uri.indexOf('\r') >= 0 || uri.indexOf('\n') >= 0) throw new IllegalArgumentException();
+                    startActivity(new Intent(Intent.ACTION_SENDTO, target)); result.success(null);
+                } catch (Exception ignored) { result.error("MAIL_UNAVAILABLE", "No mail application is available", null); }
+                break;
             case "open":
                 try {
                     Uri uri = Uri.parse(text(call, "uri"));
@@ -158,11 +173,11 @@ public class MainActivity extends FlutterActivity {
             case "clearNotifications": getSystemService(NotificationManager.class).cancelAll(); result.success(null); break;
             case "notify": notifyTask(call, result); break;
             case "secretRead":
-                io(result, "SECRET_ERROR", "Secure storage is unavailable", () -> new AndroidVault(this, "vault").read()); break;
+                io(result, "SECRET_ERROR", "Secure storage is unavailable", () -> new AndroidVault(this, "data-key".equals(text(call, "slot")) ? "data-key-v1" : "vault").read()); break;
             case "secretWrite":
-                io(result, "SECRET_ERROR", "Secure storage is unavailable", () -> { new AndroidVault(this, "vault").write(text(call, "token")); return null; }); break;
+                io(result, "SECRET_ERROR", "Secure storage is unavailable", () -> { new AndroidVault(this, "data-key".equals(text(call, "slot")) ? "data-key-v1" : "vault").write(text(call, "token")); return null; }); break;
             case "secretClear":
-                io(result, "SECRET_ERROR", "Secure storage is unavailable", () -> { new AndroidVault(this, "vault").clear(); return null; }); break;
+                io(result, "SECRET_ERROR", "Secure storage is unavailable", () -> { new AndroidVault(this, "data-key".equals(text(call, "slot")) ? "data-key-v1" : "vault").clear(); return null; }); break;
             default: result.notImplemented();
         }
     }

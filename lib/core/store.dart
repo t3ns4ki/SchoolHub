@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../data/database.dart';
+import '../data/encrypted_vault.dart';
+import '../data/workspace_database.dart';
 import '../data/desktop.dart';
 import '../data/bilimclass.dart';
 import '../data/kundelik.dart';
@@ -20,7 +22,27 @@ import 'failures.dart';
 import '../data/safe_input.dart';
 
 class AppStore extends ChangeNotifier with WidgetsBindingObserver {
-  final LocalDatabase db;
+  LocalDatabase db;
+  final EncryptedVault? _providedVault;
+  EncryptedVault? vault;
+  WorkspaceDatabase get _workspace => db as WorkspaceDatabase;
+  final _clients = <String, DiaryAccountClient>{};
+  final platformAccounts = <String, Diary>{};
+  String lastProvider = 'kundelik';
+  String? securityError;
+  bool get canRemember => vault?.unlocked == true;
+  bool get vaultLocked => vault?.hasEncryptedData == true && !canRemember;
+  bool connectedTo(String provider) =>
+      _clients[provider]?.authenticated ?? false;
+  DiaryAccountClient? get _accountClient => _clients[source];
+  set _accountClient(DiaryAccountClient? value) {
+    if (value == null) {
+      _clients.remove(source);
+    } else {
+      _clients[source] = value;
+    }
+  }
+
   Diary? diary;
   String source = 'empty', language = 'ru', theme = 'system', sourcePath = '';
   String design = 'materialYou';
@@ -49,7 +71,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   Completer<void>? _settingsIdle;
   DateTime _lastRefreshAttempt = DateTime.fromMillisecondsSinceEpoch(0);
   final BilimclassClient Function() _bilimclassFactory;
-  DiaryAccountClient? _accountClient, _connecting;
+  DiaryAccountClient? _connecting;
   final KundelikClient Function() _kundelikFactory;
   final KundelikLoginVault _kundelikVault;
   final BilimclassLoginVault _loginVault;
@@ -105,33 +127,221 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     BilimclassLoginVault? loginVault,
     KundelikClient Function()? kundelikFactory,
     KundelikLoginVault? kundelikVault,
-  }) : _bilimclassFactory = bilimclassFactory ?? BilimclassClient.new,
+    EncryptedVault? encryptedVault,
+  }) : _providedVault = encryptedVault,
+       _bilimclassFactory = bilimclassFactory ?? BilimclassClient.new,
        _loginVault = loginVault ?? BilimclassLoginVault(),
        _kundelikFactory = kundelikFactory ?? KundelikClient.new,
        _kundelikVault = kundelikVault ?? KundelikLoginVault();
 
-  Future<SavedBilimclassLogin?> savedBilimclassLogin() => _loginVault.read();
+  Future<SavedBilimclassLogin?> _savedLogin(String provider) async {
+    final saved = await _workspace.savedCredentials(provider, null);
+    return saved == null
+        ? null
+        : SavedBilimclassLogin(
+            saved['login'] as String,
+            saved['password'] as String,
+            saved['accountKey'] as String,
+          );
+  }
 
-  Future<SavedBilimclassLogin?> savedKundelikLogin() => _kundelikVault.read();
-
-  Future<void> forgetSavedKundelikLogin() async {
-    if (busy) throw const KundelikFailure('kundelikBusy');
+  Future<SavedBilimclassLogin?> savedBilimclassLogin() =>
+      _savedLogin('bilimclass');
+  Future<SavedBilimclassLogin?> savedKundelikLogin() => _savedLogin('kundelik');
+  Future<void> forgetSavedKundelikLogin() => _forgetLogin('kundelik');
+  Future<void> forgetSavedBilimclassLogin() => _forgetLogin('bilimclass');
+  Future<void> _forgetLogin(String provider) async {
+    if (busy) throw const VaultFailure('vaultBusy');
     busy = true;
     notifyListeners();
     try {
-      if (await _kundelikVault.read() != null) await _kundelikVault.clear();
+      await _workspace.forgetAuthentication(provider, null);
     } finally {
       busy = false;
       if (!_disposed) notifyListeners();
     }
   }
 
-  Future<void> forgetSavedBilimclassLogin() async {
-    if (busy) throw const BilimclassFailure('bilimBusy');
+  Future<void> _prepareStorage() async {
+    final raw = db;
+    vault =
+        _providedVault ??
+        EncryptedVault(
+          await Desktop.vaultDirectory('${File(raw.path).parent.path}/data'),
+        );
+    db = WorkspaceDatabase(raw, vault!);
+    try {
+      await vault!.inspect();
+      await vault!.unlock(create: true);
+      await _workspace.migrateLegacy();
+      await _migrateLegacyCredentials();
+    } catch (error) {
+      securityError = error is VaultFailure ? error.key : 'vaultUnavailable';
+    }
+    final public = (await raw.publicData())['kv'] as Map;
+    lastProvider = public['lastProvider'] == 'bilimclass'
+        ? 'bilimclass'
+        : 'kundelik';
+    try {
+      await _workspace.select(public['workspace'] as String? ?? 'empty');
+    } catch (_) {
+      securityError = 'vaultCorrupted';
+      vault!.lockNow();
+      _workspace.clearDecoded();
+    }
+  }
+
+  Future<void> _migrateLegacyCredentials() async {
+    // Legacy entries were already explicitly saved by older SchoolHub versions.
+    // Keep the old OS entry until the encrypted replacement is read back.
+    for (final provider in ['kundelik', 'bilimclass']) {
+      final legacy = _vaultFor(provider);
+      final saved = await legacy.read();
+      if (saved == null) continue;
+      await _workspace.migrateCredentials(
+        provider,
+        saved.accountKey,
+        saved.login,
+        saved.password,
+      );
+      final verified = await _workspace.savedCredentials(
+        provider,
+        saved.accountKey,
+      );
+      if (verified?['login'] != saved.login ||
+          verified?['password'] != saved.password) {
+        throw const VaultFailure('vaultMigrationError');
+      }
+      await legacy.clear();
+    }
+  }
+
+  Future<void> _restoreProviders() async {
+    platformAccounts.clear();
+    for (final provider in ['kundelik', 'bilimclass']) {
+      Map<String, dynamic> view;
+      try {
+        view = await _workspace.providerView(provider);
+      } catch (_) {
+        securityError = 'vaultCorrupted';
+        continue;
+      }
+      final kv = view['kv'] as Map;
+      if (kv['diary'] != null) {
+        platformAccounts[provider] = Diary.parse(jsonEncode(kv['diary']));
+      }
+      if (_clients.containsKey(provider)) continue;
+      final key = view['key'] as String?;
+      if (key == null) continue;
+      Map<String, dynamic>? saved;
+      try {
+        saved = await _workspace.savedSession(provider, key);
+      } catch (_) {
+        securityError = 'vaultCorrupted';
+        continue;
+      }
+      if (saved == null) continue;
+      final candidate = provider == 'kundelik'
+          ? _kundelikFactory()
+          : _bilimclassFactory();
+      try {
+        candidate.restoreSession(saved);
+        if (candidate.accountKey != key) {
+          throw const VaultFailure('vaultCorrupted');
+        }
+        _clients[provider] = candidate;
+      } catch (_) {
+        candidate.close();
+        securityError = 'vaultCorrupted';
+      }
+    }
+  }
+
+  void _loadView(Map<String, dynamic> data) {
+    final kv = data['kv'] as Map;
+    diary = kv['diary'] == null ? null : Diary.parse(jsonEncode(kv['diary']));
+    source = kv['source'] as String? ?? 'empty';
+    sourcePath = kv['sourcePath'] as String? ?? '';
+    importedAt = DateTime.tryParse(kv['importedAt'] as String? ?? '');
+    personal = Map<String, dynamic>.from(data['personal'] as Map);
+    notified = Map<String, dynamic>.from(kv['notified'] as Map? ?? {});
+    syncError = null;
+  }
+
+  Future<void> selectPlatform(String provider) async {
+    if (!{'kundelik', 'bilimclass'}.contains(provider)) {
+      throw const VaultFailure('vaultCorrupted');
+    }
+    if (busy) throw const VaultFailure('vaultBusy');
     busy = true;
     notifyListeners();
     try {
-      if (await _loginVault.read() != null) await _loginVault.clear();
+      await _clearNotifications();
+      await _workspace.select(provider);
+      lastProvider = provider;
+      await _workspace.raw.put({'lastProvider': provider});
+      _loadView(await db.load());
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> unlockStorage() async {
+    if (busy) throw const VaultFailure('vaultBusy');
+    busy = true;
+    notifyListeners();
+    try {
+      await vault!.unlock(create: true);
+      await _workspace.migrateLegacy();
+      await _migrateLegacyCredentials();
+      await _workspace.persistMemory();
+      await _workspace.select(source == 'empty' ? lastProvider : source);
+      await _restoreProviders();
+      _loadView(await db.load());
+      securityError = null;
+    } catch (error) {
+      securityError = error is VaultFailure ? error.key : 'vaultUnavailable';
+      rethrow;
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> lockStorage() async {
+    if (busy) throw const VaultFailure('vaultBusy');
+    busy = true;
+    notifyListeners();
+    try {
+      await _clearNotifications();
+      cancelBilimclassLogin();
+      for (final client in _clients.values) {
+        client.close();
+      }
+      _clients.clear();
+      platformAccounts.clear();
+      vault!.lockNow();
+      _workspace.clearDecoded();
+      diary = null;
+      personal = {};
+      notified = {};
+      source = 'empty';
+      sourcePath = '';
+      importedAt = null;
+      syncError = null;
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> forgetAllSavedAuthentication() async {
+    if (busy) throw const VaultFailure('vaultBusy');
+    busy = true;
+    notifyListeners();
+    try {
+      await _workspace.forgetAllAuthentication();
     } finally {
       busy = false;
       if (!_disposed) notifyListeners();
@@ -171,6 +381,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   bool isDone(String id) => personal[id]?['done'] == true;
   String note(String id) => personal[id]?['note'] as String? ?? '';
   Future<void> init() async {
+    await _prepareStorage();
     final data = await db.load();
     final kv = data['kv'] as Map;
     if (kv['diary'] != null) {
@@ -221,6 +432,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {
       policy = GradePolicy();
     }
+    await _restoreProviders();
     WidgetsBinding.instance.addObserver(this);
     await readAppearance();
     Desktop.channel.setMethodCallHandler((call) async {
@@ -452,7 +664,6 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       'sourcePath': '',
       'importedAt': null,
     });
-    _closeAccount();
     diary = parsed;
     source = 'demo';
     sourcePath = '';
@@ -514,7 +725,6 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       localPersonal.removeWhere((key, value) => value['task'] == null);
     }
     personal = localPersonal;
-    _closeAccount();
     diary = parsed;
     source = 'manual';
     sourcePath = path;
@@ -555,15 +765,16 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
           throw _providerFailure(source, 'Cancelled');
         }
         final now = DateTime.now();
-        await db.put({
+        await _workspace.saveRefresh(source, sourcePath, {
           'diary': parsed.toJson(),
           'importedAt': now.toIso8601String(),
-        });
+        }, client.exportSession());
         _checkAccountAttempt(attempt);
         if (_accountClient != client) _accountClient?.close();
         _accountClient = client;
         _connecting = null;
         diary = parsed;
+        platformAccounts[source] = parsed;
         importedAt = now;
         syncError = null;
         return;
@@ -605,7 +816,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     _checkAccountAttempt(attempt);
-    final saved = await _vaultFor(source).read();
+    final saved = await _savedLogin(source);
     _checkAccountAttempt(attempt);
     if (saved == null || saved.accountKey != sourcePath) {
       throw _providerFailure(source, 'SessionExpired');
@@ -632,19 +843,46 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Only the OS vault stores the password; API tokens remain session-only.
-  Future<void> connectBilimclass(String login, String password) =>
-      _connectAccount('bilimclass', login, password);
+  Future<void> connectBilimclass(
+    String login,
+    String password, {
+    bool rememberMe = false,
+    bool rememberPassword = false,
+  }) => _connectAccount(
+    'bilimclass',
+    login,
+    password,
+    rememberMe: rememberMe,
+    rememberPassword: rememberPassword,
+  );
 
-  Future<void> connectKundelik(String login, String password) =>
-      _connectAccount('kundelik', login, password);
+  Future<void> connectKundelik(
+    String login,
+    String password, {
+    bool rememberMe = false,
+    bool rememberPassword = false,
+  }) => _connectAccount(
+    'kundelik',
+    login,
+    password,
+    rememberMe: rememberMe,
+    rememberPassword: rememberPassword,
+  );
 
   Future<void> _connectAccount(
     String provider,
     String login,
-    String password,
-  ) async {
+    String password, {
+    required bool rememberMe,
+    required bool rememberPassword,
+  }) async {
     _checkProviderCooldown(provider);
+    if (rememberPassword && !rememberMe) {
+      throw const VaultFailure('vaultConsentRequired');
+    }
+    if (rememberMe && !canRemember) {
+      throw const VaultFailure('vaultUnavailable');
+    }
     if (busy) throw const BilimclassFailure('bilimBusy');
     busy = true;
     ++_accountAttempt;
@@ -654,8 +892,8 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     _connecting = candidate;
     notifyListeners();
     try {
-      // Fail before contacting the provider when secure storage is unavailable.
-      await _vaultFor(provider).read();
+      // Session-only login does not require an OS keyring. Persistence always
+      // requires an unlocked encryption key protected by the operating system.
       if (_disposed || _connecting != candidate) {
         throw _providerFailure(provider, 'Cancelled');
       }
@@ -692,26 +930,25 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       }
       _committingLogin = true;
       notifyListeners();
-      await _vaultFor(provider).saveWithCommit(
-        SavedBilimclassLogin(login, password, key),
-        () async {
-          if (_disposed || _connecting != candidate) {
-            throw _providerFailure(provider, 'Cancelled');
-          }
-          if (source == provider && sourcePath == key) {
-            await db.put(values);
-          } else {
-            await _clearNotifications();
-            await db.snapshot(values);
-          }
-        },
+      if (_disposed || _connecting != candidate) {
+        throw _providerFailure(provider, 'Cancelled');
+      }
+      if (source != provider || sourcePath != key) await _clearNotifications();
+      await _workspace.commitAccount(
+        values,
+        rememberSession: rememberMe,
+        session: candidate.exportSession(),
+        login: rememberPassword ? login : null,
+        password: rememberPassword ? password : null,
       );
       if (source != provider || sourcePath != key) {
         nextPersonal.removeWhere((key, value) => value['task'] == null);
       }
       personal = nextPersonal;
-      _accountClient?.close();
-      _accountClient = candidate;
+      _clients[provider]?.close();
+      _clients[provider] = candidate;
+      platformAccounts[provider] = parsed;
+      lastProvider = provider;
       _connecting = null;
       diary = parsed;
       source = provider;
@@ -719,10 +956,16 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       importedAt = now;
       syncError = null;
       _lastRefreshAttempt = now;
+      try {
+        await _workspace.raw.put({'lastProvider': provider});
+      } catch (_) {
+        // A preference error cannot roll back the committed encrypted account.
+        securityError = 'localFileError';
+      }
       await _finishCacheCleanup();
     } catch (error) {
       _recordProviderFailure(error, provider);
-      if (_accountClient != candidate) candidate.close();
+      if (_clients[provider] != candidate) candidate.close();
       rethrow;
     } finally {
       _committingLogin = false;
@@ -757,10 +1000,11 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       final localPersonal = Map<String, dynamic>.from(
         (await db.load(owner: 'local'))['personal'] as Map,
       )..removeWhere((_, v) => v['task'] == null);
-      await _vaultFor(source).clear();
+      final provider = source, key = sourcePath;
       await _clearNotifications();
-      await db.clear(cacheOnly: true);
+      await _workspace.disconnect(provider, key);
       _closeAccount();
+      platformAccounts.remove(provider);
       diary = null;
       source = 'empty';
       sourcePath = '';
@@ -856,11 +1100,20 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       // Keep local data if the OS cannot confirm deletion of saved credentials.
       if (!cacheOnly) {
         await _loginVault.clear();
+        await _kundelikVault.clear();
       }
       await _clearNotifications();
       await db.clear(cacheOnly: cacheOnly);
       cancelBilimclassLogin();
-      _closeAccount();
+      if (!cacheOnly) {
+        for (final client in _clients.values) {
+          client.close();
+        }
+        _clients.clear();
+        platformAccounts.clear();
+      } else {
+        _closeAccount();
+      }
       diary = null;
       source = 'empty';
       sourcePath = '';
@@ -975,7 +1228,12 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     cancelBilimclassLogin();
-    _closeAccount();
+    for (final client in _clients.values) {
+      client.close();
+    }
+    _clients.clear();
+    vault?.lockNow();
+    if (db is WorkspaceDatabase) _workspace.clearDecoded();
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     Desktop.channel.setMethodCallHandler(null);

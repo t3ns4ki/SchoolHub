@@ -34,6 +34,7 @@ class _SchoolLoginState extends State<_SchoolLogin> {
   final form = GlobalKey<FormState>();
   bool working = false, visible = false, loadingSaved = true, hasSaved = false;
   String? error;
+  bool rememberMe = false, rememberPassword = false;
   AppStore get s => widget.store;
   bool get kundelik => widget.provider == 'kundelik';
   String get prefix => kundelik ? 'kundelik' : 'bilim';
@@ -91,8 +92,18 @@ class _SchoolLoginState extends State<_SchoolLogin> {
     });
     try {
       await (kundelik
-          ? s.connectKundelik(login.text, password.text)
-          : s.connectBilimclass(login.text, password.text));
+          ? s.connectKundelik(
+              login.text,
+              password.text,
+              rememberMe: rememberMe,
+              rememberPassword: rememberPassword,
+            )
+          : s.connectBilimclass(
+              login.text,
+              password.text,
+              rememberMe: rememberMe,
+              rememberPassword: rememberPassword,
+            ));
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) setState(() => error = s.errorText(e));
@@ -168,6 +179,56 @@ class _SchoolLoginState extends State<_SchoolLogin> {
                   validator: (v) =>
                       v == null || v.isEmpty ? t('bilimBadLogin') : null,
                 ),
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  key: const ValueKey('remember-session'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.t('rememberMe')),
+                  subtitle: Text(s.t('rememberSessionHint')),
+                  value: rememberMe,
+                  onChanged: working || !s.canRemember
+                      ? null
+                      : (value) => setState(() {
+                          rememberMe = value ?? false;
+                          if (!rememberMe) rememberPassword = false;
+                        }),
+                ),
+                if (rememberMe)
+                  CheckboxListTile(
+                    key: const ValueKey('remember-password'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.t('rememberPassword')),
+                    subtitle: Text(s.t('rememberPasswordHint')),
+                    value: rememberPassword,
+                    onChanged: working
+                        ? null
+                        : (value) =>
+                              setState(() => rememberPassword = value ?? false),
+                  ),
+                if (!s.canRemember) ...[
+                  Text(
+                    s.t('sessionOnlyHint'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  TextButton.icon(
+                    onPressed: working
+                        ? null
+                        : () async {
+                            setState(() => working = true);
+                            try {
+                              await s.unlockStorage();
+                            } catch (e) {
+                              if (mounted) {
+                                setState(() => error = s.errorText(e));
+                              }
+                            } finally {
+                              if (mounted) setState(() => working = false);
+                            }
+                          },
+                    icon: const Icon(Icons.lock_open_rounded),
+                    label: Text(s.t('unlockStorage')),
+                  ),
+                ],
                 if (hasSaved) ...[
                   const SizedBox(height: 12),
                   TextButton(

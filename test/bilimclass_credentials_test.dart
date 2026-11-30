@@ -1,24 +1,33 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:schoolhub/core/store.dart';
+import 'package:schoolhub/core/failures.dart';
 import 'package:schoolhub/core/models.dart';
 import 'package:schoolhub/data/bilimclass.dart';
 import 'package:schoolhub/data/bilimclass_login_vault.dart';
 import 'package:schoolhub/data/database.dart';
 import 'package:schoolhub/data/desktop.dart';
-
+import 'package:schoolhub/data/encrypted_vault.dart';
+import 'package:schoolhub/data/workspace_database.dart';
+import 'support/native_stub.dart';
 import 'bilimclass_test.dart' show Fixture;
+import 'kundelik_test.dart' show KundelikFixture;
 
 class MemoryVault extends TokenVault {
   String? value;
-  bool failWrite = false, failClear = false;
+  bool failWrite = false, failClear = false, failRead = false;
   int writes = 0;
   @override
-  Future<String?> read() async => value;
+  Future<String?> read() async {
+    if (failRead) {
+      throw PlatformException(code: "LOCKED", message: "synthetic-secret");
+    }
+    return value;
+  }
+
   @override
   Future<void> write(String token) async {
     if (failWrite) {
@@ -49,260 +58,383 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
   late LocalDatabase db;
-  late MemoryVault backend;
-  late BilimclassLoginVault vault;
-  late Fixture fixture;
+  late MemoryVault keyBackend, legacyBackend;
+  late Fixture bilim;
+  late KundelikFixture kundelik;
+  bool failCommit = false;
   final stores = <AppStore>[];
-
-  AppStore create({
-    LocalDatabase? database,
-    BilimclassClient Function()? client,
-  }) {
-    final store = AppStore(
-      database ?? db,
-      bilimclassFactory: client ?? fixture.client,
-      loginVault: vault,
+  AppStore create() {
+    final s = AppStore(
+      db,
+      bilimclassFactory: bilim.client,
+      kundelikFactory: kundelik.client,
+      loginVault: BilimclassLoginVault(backend: legacyBackend),
+      kundelikVault: KundelikLoginVault(backend: legacyBackend),
+      encryptedVault: EncryptedVault(
+        '${temp.path}/data',
+        keyStore: keyBackend,
+        protector: (path, directory) async {
+          if (failCommit &&
+              !directory &&
+              (File(path).parent.path == '${temp.path}/data/bilimclass' ||
+                  File(path).parent.path == '${temp.path}/data/kundelik')) {
+            throw const VaultFailure('vaultWriteError');
+          }
+        },
+      ),
     );
-    stores.add(store);
-    return store;
+    stores.add(s);
+    return s;
+  }
+
+  void retire(AppStore s) {
+    s.dispose();
+    stores.remove(s);
   }
 
   setUp(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          Desktop.channel,
-          (call) async =>
-              call.method == 'appearance' ? <String, dynamic>{} : null,
-        );
-    temp = await Directory.systemTemp.createTemp('schoolhub-login-vault-');
+        .setMockMethodCallHandler(Desktop.channel, NativeStub().call);
+    temp = await Directory.systemTemp.createTemp(
+      'schoolhub-encrypted-accounts-',
+    );
     db = await LocalDatabase.open(directory: temp.path);
-    backend = MemoryVault();
-    vault = BilimclassLoginVault(backend: backend);
-    fixture = Fixture();
+    keyBackend = MemoryVault();
+    legacyBackend = MemoryVault();
+    bilim = Fixture();
+    kundelik = KundelikFixture();
+    failCommit = false;
   });
   tearDown(() async {
-    for (final store in stores) {
-      store.dispose();
+    for (final s in stores) {
+      s.dispose();
     }
     stores.clear();
     await temp.delete(recursive: true);
   });
+  Future<void> login(
+    AppStore s,
+    String provider, {
+    bool remember = false,
+    bool password = false,
+  }) => provider == 'kundelik'
+      ? s.connectKundelik(
+          'synthetic-student',
+          'synthetic-password',
+          rememberMe: remember,
+          rememberPassword: password,
+        )
+      : s.connectBilimclass(
+          'synthetic-student',
+          'synthetic-password',
+          rememberMe: remember,
+          rememberPassword: password,
+        );
 
+  for (final provider in ['kundelik', 'bilimclass']) {
+    test(
+      '$provider persistence is opt-in; encrypted offline cache has no saved authentication by default',
+      () async {
+        final s = create();
+        await s.init();
+        await login(s, provider);
+        expect(s.accountConnected, isTrue);
+        expect(
+          await (s.db as WorkspaceDatabase).savedSession(
+            provider,
+            s.sourcePath,
+          ),
+          isNull,
+        );
+        expect(
+          await (s.db as WorkspaceDatabase).savedCredentials(
+            provider,
+            s.sourcePath,
+          ),
+          isNull,
+        );
+        retire(s);
+        final restarted = create();
+        await restarted.init();
+        expect(restarted.diary, isNotNull);
+        expect(restarted.accountConnected, isFalse);
+        await expectLater(
+          restarted.refresh(),
+          throwsA(isA<SchoolLoginFailure>()),
+        );
+      },
+    );
+    test(
+      '$provider restores an encrypted token without persisting or resending a password',
+      () async {
+        final s = create();
+        await s.init();
+        await login(s, provider, remember: true);
+        final key = s.sourcePath;
+        expect(
+          await (s.db as WorkspaceDatabase).savedCredentials(provider, key),
+          isNull,
+        );
+        final before = provider == 'kundelik'
+            ? kundelik.authorizations
+            : bilim.requests.where((r) => r.$1.path.endsWith('/login')).length;
+        retire(s);
+        final restarted = create();
+        await restarted.init();
+        expect(restarted.accountConnected, isTrue);
+        await restarted.refresh();
+        final after = provider == 'kundelik'
+            ? kundelik.authorizations
+            : bilim.requests.where((r) => r.$1.path.endsWith('/login')).length;
+        expect(after, before);
+        expect(keyBackend.writes, 1); // Only a DEK, not every refreshed token.
+      },
+    );
+    test(
+      '$provider password needs extra consent; files, OS backend and exports never contain plaintext secrets',
+      () async {
+        final s = create();
+        await s.init();
+        await login(s, provider, remember: true, password: true);
+        final saved = (await (s.db as WorkspaceDatabase).savedCredentials(
+          provider,
+          s.sourcePath,
+        ))!;
+        expect(saved['password'], 'synthetic-password');
+        expect(keyBackend.value, isNot(contains('synthetic-password')));
+        await s.exportPersonal('${temp.path}/export.json');
+        await for (final file in temp.list(
+          recursive: true,
+          followLinks: false,
+        )) {
+          if (file is! File) continue;
+          final content = utf8.decode(
+            await file.readAsBytes(),
+            allowMalformed: true,
+          );
+          for (final secret in [
+            'synthetic-student',
+            'synthetic-password',
+            'synthetic-access',
+            'synthetic-kundelik-token',
+          ]) {
+            expect(
+              content,
+              isNot(contains(secret)),
+              reason: 'No plaintext secret in persisted application files',
+            );
+          }
+        }
+        await s.disconnectAccount();
+        expect(
+          await (s.db as WorkspaceDatabase).savedCredentials(
+            provider,
+            saved['accountKey'] as String,
+          ),
+          isNull,
+        );
+        expect(
+          await (s.db as WorkspaceDatabase).savedSession(
+            provider,
+            saved['accountKey'] as String,
+          ),
+          isNull,
+        );
+        expect(s.diary, isNull);
+      },
+    );
+    test(
+      '$provider keyring unavailable permits session-only login and rejects persistence before any provider request',
+      () async {
+        keyBackend.failRead = true;
+        final s = create();
+        await s.init();
+        expect(s.canRemember, isFalse);
+        await expectLater(
+          login(s, provider, remember: true),
+          throwsA(isA<VaultFailure>()),
+        );
+        expect(kundelik.requests, isEmpty);
+        expect(bilim.requests, isEmpty);
+        await login(s, provider);
+        expect(s.accountConnected, isTrue);
+        expect((await db.load())['kv']['diary'], isNull);
+        retire(s);
+        final restarted = create();
+        await restarted.init();
+        expect(restarted.diary, isNull);
+      },
+    );
+    test(
+      '$provider interrupted encrypted commit preserves previous account and authentication',
+      () async {
+        final s = create();
+        await s.init();
+        await login(s, provider, remember: true, password: true);
+        final key = s.sourcePath;
+        final previous = await (s.db as WorkspaceDatabase).savedCredentials(
+          provider,
+          key,
+        );
+        if (provider == 'kundelik') {
+          kundelik.account = '1002';
+        } else {
+          bilim.user = 2;
+        }
+        failCommit = true;
+        await expectLater(
+          login(s, provider, remember: true, password: true),
+          throwsA(isA<VaultFailure>()),
+        );
+        expect(s.sourcePath, key);
+        expect(s.accountConnected, isTrue);
+        expect(
+          await (s.db as WorkspaceDatabase).savedCredentials(provider, key),
+          previous,
+        );
+        failCommit = false;
+        retire(s);
+        final restarted = create();
+        await restarted.init();
+        expect(restarted.sourcePath, key);
+      },
+    );
+    test(
+      '$provider expired sessions do not authenticate silently without password consent',
+      () async {
+        final s = create();
+        await s.init();
+        await login(s, provider, remember: true);
+        retire(s);
+        if (provider == 'kundelik') {
+          kundelik.expired = 1;
+        } else {
+          bilim.expired = 1;
+        }
+        final restarted = create();
+        await restarted.init();
+        final before = provider == 'kundelik'
+            ? kundelik.authorizations
+            : bilim.requests.where((r) => r.$1.path.endsWith('/login')).length;
+        await expectLater(
+          restarted.refresh(),
+          throwsA(isA<SchoolLoginFailure>()),
+        );
+        final after = provider == 'kundelik'
+            ? kundelik.authorizations
+            : bilim.requests.where((r) => r.$1.path.endsWith('/login')).length;
+        expect(after, before);
+        expect(restarted.diary, isNotNull);
+      },
+    );
+  }
   test(
-    'OS vault restores sign-in after restart; SQLite and exports contain no credentials',
+    'provider switching, lock/unlock and logout keep both platform identities separate',
     () async {
-      final store = create();
-      await store.init();
-      await store.connectBilimclass(
-        ' synthetic-student ',
-        'synthetic-password',
+      final s = create();
+      await s.init();
+      await login(s, 'kundelik', remember: true, password: true);
+      final k = s.sourcePath;
+      await s.updateTask(
+        Task(
+          'same-id',
+          '',
+          'Synthetic K task',
+          DateTime(2026, 12, 1),
+          personal: true,
+        ),
+        note: 'Private K',
       );
-      final saved = (await vault.read())!;
-      expect(saved.login, 'synthetic-student');
-      expect(saved.password, 'synthetic-password');
-      expect(backend.value, isNot(contains('synthetic-access')));
-      expect(backend.value, isNot(contains('synthetic-chat')));
-      final exported = '${temp.path}/personal.json';
-      await store.exportPersonal(exported);
-      final serialized =
-          jsonEncode(await db.load()) + await File(exported).readAsString();
-      for (final secret in [
-        'synthetic-student',
-        'synthetic-password',
-        'synthetic-access',
-        'synthetic-chat',
-      ]) {
-        expect(serialized, isNot(contains(secret)));
-      }
-      store.dispose();
-      stores.remove(store);
+      await login(s, 'bilimclass', remember: true, password: true);
+      expect(s.note('same-id'), isEmpty);
+      await s.updateTask(
+        Task(
+          'same-id',
+          '',
+          'Synthetic B task',
+          DateTime(2026, 12, 1),
+          personal: true,
+        ),
+        note: 'Private B',
+      );
+      await s.selectPlatform('kundelik');
+      expect(s.note('same-id'), 'Private K');
+      expect(s.accountConnected, isTrue);
+      await s.lockStorage();
+      expect(s.diary, isNull);
+      expect(s.personal, isEmpty);
+      expect(s.accountConnected, isFalse);
+      await s.unlockStorage();
+      expect(s.source, 'kundelik');
+      expect(s.note('same-id'), 'Private K');
+      await s.disconnectAccount();
+      expect(
+        await (s.db as WorkspaceDatabase).savedCredentials('kundelik', k),
+        isNull,
+      );
+      await s.selectPlatform('bilimclass');
+      expect(s.note('same-id'), 'Private B');
+      expect(s.accountConnected, isTrue);
+      retire(s);
       final restarted = create();
       await restarted.init();
-      expect(restarted.bilimclassConnected, isFalse);
-      fixture.requests.clear();
-      await restarted.refresh();
-      expect(restarted.bilimclassConnected, isTrue);
-      expect(fixture.requests.first.$3, {
-        'login': 'synthetic-student',
-        'password': 'synthetic-password',
-      });
-      expect(
-        backend.writes,
-        1,
-      ); // Re-authentication does not rewrite the secret.
-      await restarted.updateTask(
-        Task('personal', '', 'Read', DateTime(2026, 12, 1), personal: true),
-        done: true,
-      );
-      await restarted.disconnectBilimclass();
-      expect(await vault.read(), isNull);
-      expect(restarted.diary, isNull);
-      expect(restarted.isDone('personal'), isFalse);
-      final privateProfile = await db.load(
-        owner: LocalDatabase.personalOwner('bilimclass', saved.accountKey),
-      );
-      expect(privateProfile['personal']['personal']['done'], isTrue);
+      expect(restarted.source, 'bilimclass');
+      expect(restarted.note('same-id'), 'Private B');
     },
   );
-
   test(
-    'failed login/refresh never replaces the saved account or cached diary',
+    'old OS credentials migrate to verified ciphertext and the legacy slot is cleared',
     () async {
-      final store = create();
-      await store.init();
-      await store.connectBilimclass('original', 'original-password');
-      final previous = backend.value;
-      final cached = jsonEncode(await db.load());
-      fixture.fail = true;
-      await expectLater(
-        store.connectBilimclass('other', 'never-save-this'),
-        throwsA(isA<BilimclassFailure>()),
-      );
-      expect(backend.value, previous);
-      expect(jsonEncode(await db.load()), cached);
-      expect(store.bilimclassConnected, isTrue);
-    },
-  );
-
-  test(
-    'locked vault fails safely without plaintext fallback or cache replacement',
-    () async {
-      final store = create();
-      await store.init();
-      backend.failWrite = true;
-      await expectLater(
-        store.connectBilimclass('student', 'hidden-secret'),
-        throwsA(
-          isA<BilimclassFailure>().having(
-            (e) => e.key,
-            'key',
-            'bilimSecureStorage',
-          ),
+      await BilimclassLoginVault(backend: legacyBackend).saveWithCommit(
+        const SavedBilimclassLogin(
+          'legacy-fixture',
+          'legacy-password',
+          '2:1:2026',
         ),
+        () async {},
       );
-      expect(backend.value, isNull);
-      expect(store.source, 'empty');
-      expect((await db.load())['kv']['diary'], isNull);
-      expect(
-        store.errorText(const BilimclassFailure('bilimSecureStorage')),
-        isNot(contains('hidden-secret')),
+      final s = create();
+      await s.init();
+      final saved = await (s.db as WorkspaceDatabase).savedCredentials(
+        'bilimclass',
+        '2:1:2026',
       );
+      expect(saved?['password'], 'legacy-password');
+      expect(legacyBackend.value, isNull);
+      expect(keyBackend.value, isNot(contains('legacy-password')));
     },
   );
-
-  test('failed diary commit restores the previous vault entry', () async {
-    final failing = FailingSnapshotDatabase(db.path);
-    final store = create(database: failing);
-    await store.init();
-    await store.connectBilimclass('original', 'original-password');
-    final previous = backend.value;
-    final cached = jsonEncode(await db.load());
-    fixture.user = 2;
-    failing.fail = true;
-    await expectLater(
-      store.connectBilimclass('other', 'other-password'),
-      throwsStateError,
-    );
-    expect(backend.value, previous);
-    expect(jsonEncode(await db.load()), cached);
-    expect(store.bilimclassConnected, isTrue);
-  });
-
-  test('logout does not claim deletion when the vault is locked', () async {
-    final store = create();
-    await store.init();
-    await store.connectBilimclass('student', 'secret');
-    backend.failClear = true;
-    await expectLater(
-      store.disconnectBilimclass(),
-      throwsA(isA<BilimclassFailure>()),
-    );
-    expect(await vault.read(), isNotNull);
-    expect(store.diary, isNotNull);
-    expect(store.busy, isFalse);
-    backend.failClear = false;
-    await store.disconnectBilimclass();
-    expect(await vault.read(), isNull);
-  });
-
-  test('cancelled network sign-in stores nothing', () async {
-    fixture.gate = Completer<void>();
-    final store = create();
-    await store.init();
-    final pending = store.connectBilimclass('student', 'secret');
-    final check = expectLater(pending, throwsA(isA<BilimclassFailure>()));
-    store.cancelBilimclassLogin();
-    fixture.gate!.complete();
-    await check;
-    expect(backend.writes, 0);
-    expect(store.diary, isNull);
-  });
-
-  test('saved sign-in never silently switches the cached account', () async {
-    final store = create();
-    await store.init();
-    await store.connectBilimclass('student', 'secret');
-    store.dispose();
-    stores.remove(store);
-    final cached = jsonEncode(await db.load());
-    fixture.user = 2;
-    final restarted = create();
-    await restarted.init();
-    await expectLater(
-      restarted.refresh(),
-      throwsA(
-        isA<BilimclassFailure>().having(
-          (e) => e.key,
-          'key',
-          'bilimAccountChanged',
+  test(
+    'cancellation during network login never writes credentials or replaces the diary',
+    () async {
+      bilim.gate = Completer<void>();
+      final s = create();
+      await s.init();
+      final pending = login(s, 'bilimclass', remember: true, password: true);
+      final check = expectLater(pending, throwsA(isA<BilimclassFailure>()));
+      s.cancelBilimclassLogin();
+      bilim.gate!.complete();
+      await check;
+      expect(s.diary, isNull);
+      expect(await s.savedBilimclassLogin(), isNull);
+    },
+  );
+  test(
+    'forgotten login removes saved credentials and tokens without deleting the offline diary',
+    () async {
+      final s = create();
+      await s.init();
+      await login(s, 'bilimclass', remember: true, password: true);
+      await s.forgetSavedBilimclassLogin();
+      expect(await s.savedBilimclassLogin(), isNull);
+      expect(s.diary, isNotNull);
+      expect(
+        await (s.db as WorkspaceDatabase).savedSession(
+          'bilimclass',
+          s.sourcePath,
         ),
-      ),
-    );
-    expect(jsonEncode(await db.load()), cached);
-    expect(restarted.bilimclassConnected, isFalse);
-  });
-
-  test(
-    'expired live session re-authenticates once using the local vault',
-    () async {
-      bool expired = false;
-      BilimclassClient client() => BilimclassClient(
-        clock: () => DateTime(2026, 11, 28),
-        transport: (uri, headers, body) async {
-          if (expired && !uri.path.endsWith('/login')) {
-            expired = false;
-            throw const BilimclassFailure('bilimSessionExpired');
-          }
-          return fixture.request(uri, headers, body);
-        },
+        isNull,
       );
-      final store = create(client: client);
-      await store.init();
-      await store.connectBilimclass('student', 'secret');
-      expired = true;
-      await Future<void>.delayed(const Duration(seconds: 10));
-      await store.refresh();
-      expect(
-        fixture.requests.where((r) => r.$1.path.endsWith('/login')),
-        hasLength(2),
-      );
-      expect(store.bilimclassConnected, isTrue);
-    },
-  );
-
-  test(
-    'legacy or malformed vault entries are not treated as passwords',
-    () async {
-      for (final raw in [
-        'legacy-token',
-        '{}',
-        '{"type":"schoolhub.bilimclass.login","version":1,"login":3}',
-      ]) {
-        backend.value = raw;
-        expect(await vault.read(), isNull);
-      }
-      await vault.clear();
-      expect(backend.value, isNull);
     },
   );
 }

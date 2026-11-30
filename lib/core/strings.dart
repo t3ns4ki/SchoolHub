@@ -1,4 +1,118 @@
 const _text = <String, List<String>>{
+  "rememberMe": ["Запомнить меня", "Мені есте сақтау", "Remember me"],
+  "rememberSessionHint": [
+    "Сохранить сессию на этом устройстве в зашифрованном файле.",
+    "Сеансты осы құрылғыда шифрланған файлда сақтау.",
+    "Save the session in an encrypted file on this device.",
+  ],
+  "rememberPassword": [
+    "Также сохранить пароль",
+    "Құпиясөзді де сақтау",
+    "Also save the password",
+  ],
+  "rememberPasswordHint": [
+    "Разрешить повторный вход после истечения сессии. Пароль хранится зашифрованным только на этом устройстве.",
+    "Сеанс аяқталғаннан кейін қайта кіруге рұқсат беру. Құпиясөз тек осы құрылғыда шифрланып сақталады.",
+    "Allow sign-in again after the session expires. The password stays encrypted on this device only.",
+  ],
+  "sessionOnlyHint": [
+    "Системное хранилище недоступно или заблокировано. Вход возможен без сохранения между запусками. Мастер-пароль SchoolHub не нужен.",
+    "Жүйелік қойма қолжетімсіз немесе құлыптаулы. Деректерді сақтамай кіруге болады. SchoolHub мастер-құпиясөзі қажет емес.",
+    "System storage is unavailable or locked. You can sign in without saving between launches. No SchoolHub master password is required.",
+  ],
+  "unlockStorage": [
+    "Разблокировать системное хранилище",
+    "Жүйелік қойманы құлыптан шығару",
+    "Unlock system storage",
+  ],
+  "lockStorage": [
+    "Заблокировать хранилище",
+    "Қойманы құлыптау",
+    "Lock storage",
+  ],
+  "security": ["Безопасность", "Қауіпсіздік", "Security"],
+  "vaultSystem": [
+    "Ключ защищён системой · AES-256-GCM",
+    "Кілт жүйемен қорғалған · AES-256-GCM",
+    "System-protected key · AES-256-GCM",
+  ],
+  "vaultLocalHint": [
+    "Учётные данные и кэш зашифрованы локально. Мастер-пароль SchoolHub не используется. Защита не спасает от вредоносной программы, работающей от имени пользователя в разблокированном сеансе.",
+    "Тіркелгі деректері мен кэш құрылғыда шифрланған. SchoolHub мастер-құпиясөзі қолданылмайды. Құлыптан шығарылған сеанста пайдаланушы атынан жұмыс істейтін зиянды бағдарламаға қарсы бұл қорғаныс жеткіліксіз.",
+    "Credentials and cache are encrypted locally. SchoolHub has no master password. This cannot protect against malware running as you in an unlocked session.",
+  ],
+  "vaultLocked": [
+    "Защищённые данные заблокированы",
+    "Қорғалған деректер құлыптаулы",
+    "Protected data is locked",
+  ],
+  "vaultUnavailable": [
+    "Системное защищённое хранилище недоступно. Разблокируй связку ключей или войди без сохранения.",
+    "Жүйелік қорғалған қойма қолжетімсіз. Кілттер қоймасын құлыптан шығарыңыз немесе деректерді сақтамай кіріңіз.",
+    "System secure storage is unavailable. Unlock the keyring or sign in without saving.",
+  ],
+  "vaultCorrupted": [
+    "Не удалось проверить целостность защищённых данных. Они не были перезаписаны.",
+    "Қорғалған деректердің тұтастығын тексеру мүмкін болмады. Деректер қайта жазылған жоқ.",
+    "Protected data failed integrity verification. It has not been overwritten.",
+  ],
+  "vaultKeyMissing": [
+    "Системный ключ не найден. Существующие зашифрованные данные сохранены. Восстанови связку ключей или сбрось локальные данные через настройки.",
+    "Жүйелік кілт табылмады. Шифрланған деректер сақталды. Кілттер қоймасын қалпына келтіріңіз немесе жергілікті деректерді баптаулардан өшіріңіз.",
+    "The system key is missing. Existing encrypted files were preserved. Restore the keyring or reset local data in Settings.",
+  ],
+  "vaultNotConfigured": [
+    "Защищённое хранилище ещё не настроено.",
+    "Қорғалған қойма әлі бапталмаған.",
+    "Secure storage is not configured yet.",
+  ],
+  "vaultWriteError": [
+    "Не удалось безопасно записать защищённые данные. Предыдущая версия сохранена.",
+    "Қорғалған деректерді қауіпсіз жазу мүмкін болмады. Алдыңғы нұсқа сақталды.",
+    "Could not safely write protected data. The previous version was retained.",
+  ],
+  "vaultBusy": [
+    "Хранилище занято. Дождись завершения операции.",
+    "Қойма бос емес. Операцияның аяқталуын күтіңіз.",
+    "Storage is busy. Wait for the current operation.",
+  ],
+  "vaultTooLarge": [
+    "Превышен безопасный размер локальных данных.",
+    "Жергілікті деректердің қауіпсіз көлемі асып кетті.",
+    "Local data exceeds the safe size limit.",
+  ],
+  "vaultMigrationError": [
+    "Перенос защищённых данных не подтверждён. Исходные данные сохранены.",
+    "Қорғалған деректерді көшіру расталмады. Бастапқы деректер сақталды.",
+    "Protected data migration could not be verified. Original data was retained.",
+  ],
+  "vaultConsentRequired": [
+    "Сначала включи «Запомнить меня», затем сохранение пароля.",
+    "Алдымен «Мені есте сақтау», содан кейін құпиясөзді сақтауды қосыңыз.",
+    "Enable Remember me before saving the password.",
+  ],
+  "profile": ["Профиль", "Профиль", "Profile"],
+  "choosePlatform": [
+    "Выбери образовательную платформу",
+    "Білім беру платформасын таңдаңыз",
+    "Choose your education platform",
+  ],
+  "platformSwitch": ["Открыть дневник", "Күнделікті ашу", "Open diary"],
+  "platformNoAccount": [
+    "Вход не выполнен",
+    "Кіру орындалмаған",
+    "Not signed in",
+  ],
+  "platformSession": [
+    "Сессия доступна · проверяется при обновлении",
+    "Сеанс қолжетімді · жаңарту кезінде тексеріледі",
+    "Session available · validated on refresh",
+  ],
+  "platformOffline": [
+    "Есть сохранённые данные · требуется вход",
+    "Сақталған деректер бар · кіру қажет",
+    "Cached data available · sign-in required",
+  ],
   'expressiveHint': [
     'Выразительные цвета, контрастные формы и пружинные движения.',
     'Айқын түстер, әртүрлі пішіндер және серпінді қозғалыс.',

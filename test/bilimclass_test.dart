@@ -1,3 +1,4 @@
+import 'support/native_stub.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -13,7 +14,7 @@ import 'package:schoolhub/data/desktop.dart';
 /// No captured account, token or school data is used.
 class Fixture {
   bool fail = false, duplicate = false, missingMax = false;
-  int user = 1;
+  int user = 1, expired = 0;
   final requests = <(Uri, Map<String, String>, Map<String, dynamic>?)>[];
   Completer<void>? gate;
   BilimclassClient client() =>
@@ -48,6 +49,10 @@ class Fixture {
           },
         },
       };
+    }
+    if (expired > 0) {
+      expired--;
+      throw const BilimclassFailure('bilimSessionExpired');
     }
     if (fail) throw const BilimclassFailure('bilimNetwork');
     dynamic data;
@@ -128,11 +133,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(
     () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          Desktop.channel,
-          (call) async =>
-              call.method == 'appearance' ? <String, dynamic>{} : null,
-        ),
+        .setMockMethodCallHandler(Desktop.channel, NativeStub().call),
   );
 
   test(
@@ -203,7 +204,7 @@ void main() {
   }
 
   test(
-    'atomic refresh, no SQLite credentials, offline restart, sign out keeps personal tasks',
+    'atomic refresh, no SQLite credentials, offline restart, sign out removes private account tasks',
     () async {
       final temp = await Directory.systemTemp.createTemp(
         'schoolhub-bilim-test-',
@@ -233,7 +234,7 @@ void main() {
         throwsA(isA<BilimclassFailure>()),
       );
       expect(jsonEncode(store.diary!.toJson()), old);
-      expect(jsonEncode((await db.load())['kv']['diary']), old);
+      expect(jsonEncode((await store.db.load())['kv']['diary']), old);
       final task = Task(
         'personal',
         '',
@@ -265,10 +266,7 @@ void main() {
       await restarted.disconnectBilimclass();
       expect(restarted.diary, isNull);
       expect(restarted.isDone('personal'), isFalse);
-      expect(
-        (await db.load(owner: owner))['personal']['personal']['done'],
-        isTrue,
-      );
+      expect((await restarted.db.load(owner: owner))['personal'], isEmpty);
       restarted.dispose();
     },
   );

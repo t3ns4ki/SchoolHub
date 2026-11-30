@@ -163,6 +163,74 @@ class SettingsPage extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         SectionCard(
+          s.t('security'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.t(
+                  s.canRemember
+                      ? 'vaultSystem'
+                      : s.vaultLocked
+                      ? 'vaultLocked'
+                      : 'sessionOnlyHint',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(s.t('vaultLocalHint')),
+              if (s.securityError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  s.t(s.securityError!),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: s.busy
+                    ? null
+                    : () => action(
+                        s.canRemember ? s.lockStorage : s.unlockStorage,
+                      ),
+                icon: Icon(
+                  s.canRemember ? Icons.lock_outline : Icons.lock_open_rounded,
+                ),
+                label: Text(
+                  s.t(s.canRemember ? 'lockStorage' : 'unlockStorage'),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: s.busy || !s.canRemember
+                    ? null
+                    : () async {
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            title: Text(s.t('forgetAllSaved')),
+                            content: Text(s.t('forgetAllSavedHint')),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(c, false),
+                                child: Text(s.t('cancel')),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(c, true),
+                                child: Text(s.t('forgetAllSaved')),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed == true)
+                          await action(s.forgetAllSavedAuthentication);
+                      },
+                icon: const Icon(Icons.no_accounts_outlined),
+                label: Text(s.t('forgetAllSaved')),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        SectionCard(
           s.t('appearance'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

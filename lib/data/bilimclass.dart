@@ -27,7 +27,7 @@ class BilimclassClient implements DiaryAccountClient {
     ..connectionTimeout = const Duration(seconds: 15);
   final BilimclassTransport? transport;
   final DateTime Function() clock;
-  late final String _device = _uuid();
+  String _device = _uuid();
   String? _access, _chat;
   Map<String, dynamic>? _identity;
   final _cookies = <String, (Cookie, DateTime?)>{};
@@ -556,6 +556,96 @@ class BilimclassClient implements DiaryAccountClient {
       .replaceAll('&#39;', "'")
       .replaceAll('&amp;', '&')
       .trim();
+
+  @override
+  Map<String, dynamic> exportSession() {
+    if (!authenticated) throw const BilimclassFailure('bilimSessionExpired');
+    return {
+      'provider': 'bilimclass',
+      'version': 1,
+      'accountKey': accountKey,
+      'device': _device,
+      'access': _access,
+      'chat': _chat,
+      'identity': _identity,
+      'cookies': [
+        for (final entry in _cookies.values)
+          if (entry.$2 == null || clock().isBefore(entry.$2!))
+            {
+              'name': entry.$1.name,
+              'value': entry.$1.value,
+              'domain': entry.$1.domain,
+              'path': entry.$1.path,
+              'expires': entry.$2?.toUtc().toIso8601String(),
+            },
+      ],
+    };
+  }
+
+  @override
+  void restoreSession(Map<String, dynamic> value) {
+    if (_closed || value['provider'] != 'bilimclass' || value['version'] != 1) {
+      throw const BilimclassFailure('bilimResponse');
+    }
+    final u = _map(value['identity']);
+    final identity = <String, dynamic>{
+      'user': _integer(u['user']),
+      'school': _integer(u['school']),
+      'group': _integer(u['group']),
+      'year': _integer(u['year']),
+      'groups': _list(u['groups'], limit: 10).map(_required).toList(),
+      'name': _required(u['name']),
+      'schoolName': _required(u['schoolName']),
+      'groupName': _required(u['groupName']),
+    };
+    final key = "${identity['school']}:${identity['user']}:${identity['year']}";
+    final device = _required(value['device']);
+    if (value['accountKey'] != key ||
+        !RegExp(r'^[0-9a-f-]{36}$').hasMatch(device)) {
+      throw const BilimclassFailure('bilimResponse');
+    }
+    final access = _headerToken(value['access']),
+        chat = _headerToken(value['chat']);
+    final cookies = <String, (Cookie, DateTime?)>{};
+    for (final raw in _list(value['cookies'] ?? [], limit: 64)) {
+      final row = _map(raw),
+          name = _required(row['name']),
+          text = _text(row['value']);
+      final domain = _text(
+        row['domain'],
+      ).replaceFirst(RegExp(r'^\.'), '').toLowerCase();
+      final path = row['path'] == null ? '/' : _text(row['path']);
+      if (name.length > 256 ||
+          text.length > 4096 ||
+          (domain.isNotEmpty &&
+              domain != 'bilimclass.kz' &&
+              domain != 'api.bilimclass.kz') ||
+          !path.startsWith('/') ||
+          path.length > 2048) {
+        throw const BilimclassFailure('bilimResponse');
+      }
+      final expires = row['expires'] == null
+          ? null
+          : DateTime.tryParse(_required(row['expires']));
+      if (row['expires'] != null && expires == null) {
+        throw const BilimclassFailure('bilimResponse');
+      }
+      if (expires != null && !clock().isBefore(expires)) continue;
+      final cookie = Cookie(name, text)
+        ..path = path
+        ..secure = true
+        ..httpOnly = true;
+      if (domain.isNotEmpty) cookie.domain = domain;
+      cookies[name] = (cookie, expires);
+    }
+    _identity = identity;
+    _device = device;
+    _access = access;
+    _chat = chat;
+    _cookies
+      ..clear()
+      ..addAll(cookies);
+  }
 
   @override
   void close() {

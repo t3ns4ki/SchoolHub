@@ -1,3 +1,4 @@
+import 'support/native_stub.dart';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:schoolhub/core/store.dart';
@@ -10,8 +11,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           Desktop.channel,
-          (call) async =>
-              call.method == 'appearance' ? <String, dynamic>{} : null,
+          NativeStub().call,
         );
   });
   test(

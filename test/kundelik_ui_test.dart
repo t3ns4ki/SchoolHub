@@ -27,8 +27,14 @@ class KundelikLoginStore extends AppStore {
   Future<void> refresh() async {
     refreshed = true;
   }
+
   @override
-  Future<void> connectKundelik(String login, String password) async {
+  Future<void> connectKundelik(
+    String login,
+    String password, {
+    bool rememberMe = false,
+    bool rememberPassword = false,
+  }) async {
     if (reject) throw const KundelikFailure('kundelikBadLogin');
     diary = Diary.parse(
       jsonEncode({

@@ -48,6 +48,41 @@ final class AndroidStore {
                 db.execSQL("VACUUM");
                 return null;
             }
+            if (operation.equals("publicLoad")) {
+                JSONObject kv = new JSONObject();
+                try (Cursor c = db.rawQuery("SELECT key,value FROM kv WHERE key IN ('settings','workspace','lastProvider')", null)) {
+                    while (c.moveToNext()) kv.put(c.getString(0), new JSONTokener(c.getString(1)).nextValue());
+                }
+                return new JSONObject().put("kv", kv).put("personal", new JSONObject()).toString();
+            }
+            if (operation.equals("hasPrivate")) {
+                boolean found;
+                try (Cursor c = db.rawQuery("SELECT 1 FROM kv WHERE key IN ('diary','sourcePath','notified') LIMIT 1", null)) { found = c.moveToFirst(); }
+                try (Cursor c = db.rawQuery("SELECT 1 FROM personal LIMIT 1", null)) { found |= c.moveToFirst(); }
+                return found ? "true" : "false";
+            }
+            if (operation.equals("migrationDump")) {
+                JSONObject kv = new JSONObject(); org.json.JSONArray rows = new org.json.JSONArray();
+                try (Cursor c = db.rawQuery("SELECT key,value FROM kv", null)) {
+                    while (c.moveToNext()) kv.put(c.getString(0), new JSONTokener(c.getString(1)).nextValue());
+                }
+                try (Cursor c = db.rawQuery("SELECT owner,id,done,note,task FROM personal", null)) {
+                    while (c.moveToNext()) {
+                        if (rows.length() >= 20000) throw new IllegalArgumentException();
+                        rows.put(new JSONObject().put("owner",c.getString(0)).put("id",c.getString(1))
+                            .put("done",c.getInt(2)==1).put("note",c.getString(3))
+                            .put("task",c.isNull(4)?JSONObject.NULL:new JSONTokener(c.getString(4)).nextValue()));
+                    }
+                }
+                return new JSONObject().put("kv",kv).put("personalRows",rows).toString();
+            }
+            if (operation.equals("clearMigrated")) {
+                db.beginTransaction();
+                try { db.execSQL("DELETE FROM kv WHERE key IN ('diary','source','sourcePath','importedAt','notified')");
+                    db.execSQL("DELETE FROM personal"); db.setTransactionSuccessful();
+                } finally { db.endTransaction(); }
+                return null;
+            }
             if (operation.equals("load")) {
                 db.beginTransactionNonExclusive();
                 try {
@@ -123,7 +158,7 @@ final class AndroidStore {
     private static void initialize(SQLiteDatabase db) throws Exception {
         db.beginTransactionNonExclusive();
         try {
-            if (db.getVersion() > 2) throw new IllegalStateException("A newer database version is required");
+            if (db.getVersion() > 3) throw new IllegalStateException("A newer database version is required");
             db.execSQL("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
             String columns = "owner TEXT NOT NULL, id TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', task TEXT, PRIMARY KEY(owner,id)";
             boolean exists, scoped = false;
@@ -140,7 +175,7 @@ final class AndroidStore {
                     db.execSQL("ALTER TABLE personal_scoped_migration RENAME TO personal");
                 }
             }
-            db.setVersion(2); db.setTransactionSuccessful();
+            db.setVersion(3); db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
 

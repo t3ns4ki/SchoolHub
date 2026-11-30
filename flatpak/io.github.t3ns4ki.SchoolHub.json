@@ -3,27 +3,56 @@
   "runtime": "org.freedesktop.Platform",
   "runtime-version": "25.08",
   "sdk": "org.freedesktop.Sdk",
-  "sdk-extensions": ["org.freedesktop.Sdk.Extension.llvm21"],
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Extension.llvm21"
+  ],
   "command": "schoolhub",
-  "finish-args": ["--share=network", "--share=ipc", "--socket=wayland", "--socket=fallback-x11", "--device=dri", "--env=GTK_USE_PORTAL=1", "--env=GIO_USE_PORTALS=1", "--env=SECRET_BACKEND=portal"],
-  "build-options": {"append-path": "/usr/lib/sdk/llvm21/bin"},
-  "modules": [{
-    "name": "schoolhub",
-    "buildsystem": "simple",
-    "build-commands": [
-      "PUB_CACHE=$PWD/pub-cache flutter/bin/cache/dart-sdk/bin/dart pub get --offline --directory flutter/packages/flutter_tools",
-      "cd project && export PATH=$PWD/../flutter/bin:/usr/lib/sdk/llvm21/bin:$PATH && export PUB_CACHE=$PWD/../pub-cache && flutter --disable-analytics && flutter pub get --offline && flutter build linux --release --no-pub",
-      "mkdir -p /app/lib/schoolhub /app/bin && cp -a project/build/linux/x64/release/bundle/. /app/lib/schoolhub/",
-      "install -Dm755 project/flatpak/schoolhub-launcher /app/bin/schoolhub",
-      "install -Dm644 project/flatpak/io.github.t3ns4ki.SchoolHub.desktop /app/share/applications/io.github.t3ns4ki.SchoolHub.desktop",
-      "install -Dm644 project/flatpak/io.github.t3ns4ki.SchoolHub.metainfo.xml /app/share/metainfo/io.github.t3ns4ki.SchoolHub.metainfo.xml",
-      "install -Dm644 project/assets/icon.svg /app/share/icons/hicolor/scalable/apps/io.github.t3ns4ki.SchoolHub.svg",
-      "for size in 16 24 32 48 64 128 256 512; do install -Dm644 project/assets/icons/$size.png /app/share/icons/hicolor/${size}x${size}/apps/io.github.t3ns4ki.SchoolHub.png; done"
-    ],
-    "sources": [
-      {"type": "dir", "path": "stage/project", "dest": "project"},
-      {"type": "archive", "path": "stage/flutter-sdk.tar.xz", "sha256": "4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678", "dest": "flutter", "strip-components": 1},
-      {"type": "dir", "path": "stage/pub-cache", "dest": "pub-cache"}
-    ]
-  }]
+  "finish-args": [
+    "--share=network",
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--device=dri",
+    "--env=GTK_USE_PORTAL=1",
+    "--env=GIO_USE_PORTALS=1",
+    "--talk-name=org.freedesktop.secrets"
+  ],
+  "build-options": {
+    "append-path": "/usr/lib/sdk/llvm21/bin"
+  },
+  "modules": [
+    {
+      "name": "schoolhub",
+      "buildsystem": "simple",
+      "build-commands": [
+        "PUB_CACHE=$PWD/pub-cache flutter/bin/cache/dart-sdk/bin/dart pub get --offline --directory flutter/packages/flutter_tools",
+        "cd project && export PATH=$PWD/../flutter/bin:/usr/lib/sdk/llvm21/bin:$PATH && export PUB_CACHE=$PWD/../pub-cache && flutter --disable-analytics && flutter pub get --offline && flutter build linux --release --no-pub",
+        "mkdir -p /app/lib/schoolhub /app/bin && cp -a project/build/linux/x64/release/bundle/. /app/lib/schoolhub/",
+        "install -Dm755 project/flatpak/schoolhub-launcher /app/bin/schoolhub",
+        "install -Dm644 project/flatpak/io.github.t3ns4ki.SchoolHub.desktop /app/share/applications/io.github.t3ns4ki.SchoolHub.desktop",
+        "install -Dm644 project/flatpak/io.github.t3ns4ki.SchoolHub.metainfo.xml /app/share/metainfo/io.github.t3ns4ki.SchoolHub.metainfo.xml",
+        "install -Dm644 project/assets/icon.svg /app/share/icons/hicolor/scalable/apps/io.github.t3ns4ki.SchoolHub.svg",
+        "for size in 16 24 32 48 64 128 256 512; do install -Dm644 project/assets/icons/$size.png /app/share/icons/hicolor/${size}x${size}/apps/io.github.t3ns4ki.SchoolHub.png; done"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "stage/project",
+          "dest": "project"
+        },
+        {
+          "type": "archive",
+          "path": "stage/flutter-sdk.tar.xz",
+          "sha256": "4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678",
+          "dest": "flutter",
+          "strip-components": 1
+        },
+        {
+          "type": "dir",
+          "path": "stage/pub-cache",
+          "dest": "pub-cache"
+        }
+      ]
+    }
+  ]
 }
