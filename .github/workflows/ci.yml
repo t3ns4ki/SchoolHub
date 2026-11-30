@@ -5,6 +5,11 @@ on:
     paths-ignore: ['docs/**', 'README.md', 'TODO.md', 'release-artifacts.json']
   pull_request:
   workflow_dispatch:
+    inputs:
+      linux_only:
+        description: Run only Linux checks for Linux packaging changes
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -69,6 +74,7 @@ jobs:
           name: SchoolHub-Linux
           path: dist/*
   windows:
+    if: ${{ !inputs.linux_only }}
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -91,6 +97,7 @@ jobs:
           name: SchoolHub-Windows
           path: dist/*
   android:
+    if: ${{ !inputs.linux_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
