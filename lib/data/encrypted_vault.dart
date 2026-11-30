@@ -33,6 +33,11 @@ class ProtectedKeyStore extends TokenVault {
 typedef PrivatePathProtector =
     Future<void> Function(String path, bool directory);
 
+String _vaultPath(String path) => Uri.file(
+  Directory(path).absolute.path,
+  windows: Platform.isWindows,
+).normalizePath().toFilePath(windows: Platform.isWindows);
+
 String _randomId() {
   final r = Random.secure();
   return List.generate(
@@ -148,7 +153,7 @@ class EncryptedVault {
   bool get unlocked => state == VaultState.unlocked && _key != null;
   bool get hasEncryptedData => _keyId != null || state == VaultState.corrupted;
   EncryptedVault(String path, {TokenVault? keyStore, this.protector})
-    : directory = Directory(path).absolute,
+    : directory = Directory(_vaultPath(path)),
       keyStore = keyStore ?? ProtectedKeyStore();
 
   File get _metadata => File('${directory.path}/security/vault_metadata.json');
@@ -185,7 +190,7 @@ class EncryptedVault {
 
   Future<void> _checkParents(String path) async {
     final root = directory.path;
-    var current = Directory(path).absolute;
+    var current = Directory(_vaultPath(path));
     if (current.path != root &&
         !current.path.startsWith('$root${Platform.pathSeparator}')) {
       throw const VaultFailure('vaultCorrupted');
@@ -655,7 +660,7 @@ class EncryptedVault {
           provider,
         ).list(followLinks: false)) {
           if (entry is Directory &&
-              entry.path != folder.path &&
+              _vaultPath(entry.path) != _vaultPath(folder.path) &&
               RegExp(r'^[0-9a-f]{32}$').hasMatch(
                 entry.uri.pathSegments.where((s) => s.isNotEmpty).last,
               )) {

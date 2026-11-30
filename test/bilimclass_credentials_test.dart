@@ -76,8 +76,14 @@ void main() {
         protector: (path, directory) async {
           if (failCommit &&
               !directory &&
-              (File(path).parent.path == '${temp.path}/data/bilimclass' ||
-                  File(path).parent.path == '${temp.path}/data/kundelik')) {
+              (File(path).parent.uri.pathSegments
+                          .where((s) => s.isNotEmpty)
+                          .last ==
+                      'bilimclass' ||
+                  File(path).parent.uri.pathSegments
+                          .where((s) => s.isNotEmpty)
+                          .last ==
+                      'kundelik')) {
             throw const VaultFailure('vaultWriteError');
           }
         },
@@ -536,6 +542,27 @@ void main() {
       await s.unlockStorage();
       expect(s.diary, isNotNull);
       expect(await db.hasPrivateData(), isFalse);
+    },
+  );
+  test(
+    'another window changing the active identity cannot bind an old client to the new cached account',
+    () async {
+      final first = create();
+      await first.init();
+      await login(first, 'kundelik', remember: true, password: true);
+      final original = first.sourcePath;
+      final second = create();
+      await second.init();
+      kundelik.account = '1002';
+      await login(second, 'kundelik', remember: true, password: true);
+      await first.selectPlatform('kundelik');
+      expect(first.sourcePath, '1002');
+      expect(first.sourcePath, isNot(original));
+      expect(first.accountConnected, isTrue);
+      await Future<void>.delayed(const Duration(seconds: 10));
+      await first.refresh();
+      expect(first.sourcePath, '1002');
+      expect((await first.db.load())['kv']['sourcePath'], '1002');
     },
   );
 }

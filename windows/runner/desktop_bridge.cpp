@@ -3,6 +3,9 @@
 #include <shobjidl.h>
 #include <shlobj.h>
 #include <wincred.h>
+#include <aclapi.h>
+#include <sddl.h>
+#include <vector>
 #include <wrl/client.h>
 #include <flutter/standard_method_codec.h>
 #include <algorithm>
@@ -51,6 +54,38 @@ bool Flag(const flutter::MethodCall<Value>& call, const char* key) {
   const auto* flag = value ? std::get_if<bool>(value) : nullptr;
   return flag && *flag;
 }
+bool ProtectPrivatePath(const std::wstring& input) {
+  PWSTR local = nullptr;
+  if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local)) || !local) return false;
+  const std::wstring root = std::wstring(local) + L"\\io.github.t3ns4ki.SchoolHub";
+  CoTaskMemFree(local);
+  std::vector<wchar_t> resolved(32768);
+  DWORD length = GetFullPathNameW(input.c_str(), static_cast<DWORD>(resolved.size()), resolved.data(), nullptr);
+  if (!length || length >= resolved.size()) return false;
+  const std::wstring path(resolved.data(), length);
+  if (path.size() < root.size() || CompareStringOrdinal(path.data(), static_cast<int>(root.size()), root.data(), static_cast<int>(root.size()), TRUE) != CSTR_EQUAL ||
+      (path.size() > root.size() && path[root.size()] != L'\\')) return false;
+  const DWORD attributes = GetFileAttributesW(path.c_str());
+  if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+  DWORD size = 0; GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+  std::vector<BYTE> data(size);
+  const BOOL read = GetTokenInformation(token, TokenUser, data.data(), size, &size);
+  CloseHandle(token); if (!read) return false;
+  LPWSTR sid = nullptr;
+  if (!ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(data.data())->User.Sid, &sid)) return false;
+  const std::wstring inheritance = (attributes & FILE_ATTRIBUTE_DIRECTORY) ? L"OICI" : L"";
+  const std::wstring descriptor = L"D:P(A;" + inheritance + L";FA;;;SY)(A;" + inheritance + L";FA;;;" + sid + L")";
+  LocalFree(sid);
+  PSECURITY_DESCRIPTOR security = nullptr;
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(descriptor.c_str(), SDDL_REVISION_1, &security, nullptr)) return false;
+  PACL acl = nullptr; BOOL present = FALSE, defaulted = FALSE;
+  const BOOL valid = GetSecurityDescriptorDacl(security, &present, &acl, &defaulted);
+  const DWORD result = valid && present ? SetNamedSecurityInfoW(const_cast<wchar_t*>(path.c_str()), SE_FILE_OBJECT,
+      DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, acl, nullptr) : ERROR_INVALID_SECURITY_DESCR;
+  LocalFree(security); return result == ERROR_SUCCESS;
+}
 Map Appearance() {
   Map result;
   DWORD light = 1, bytes = static_cast<DWORD>(sizeof(light));
@@ -89,6 +124,22 @@ DesktopBridge::DesktopBridge(flutter::BinaryMessenger* messenger, HWND window) :
         return;
       }
       result->Success(Value(Utf8(path.c_str())));
+      return;
+    }
+    if (name == "protectPrivatePath") {
+      if (ProtectPrivatePath(Wide(Text(call, "path")))) result->Success();
+      else result->Error("PRIVATE_PATH", "Could not protect the application file");
+      return;
+    }
+    if (name == "composeEmail") {
+      const auto uri = Text(call, "uri");
+      if (uri.rfind("mailto:", 0) != 0 || uri.size() > 24000 ||
+          std::any_of(uri.begin(), uri.end(), [](unsigned char c) { return c < 32 || c == 127; })) {
+        result->Error("MAIL_URI", "Invalid mail request"); return;
+      }
+      const auto wide = Wide(uri);
+      const auto status = reinterpret_cast<INT_PTR>(ShellExecuteW(window_, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+      if (status <= 32) result->Error("MAIL_UNAVAILABLE", "No mail application is available"); else result->Success();
       return;
     }
     if (name == "appearance") { result->Success(Value(Appearance())); return; }
@@ -159,10 +210,11 @@ DesktopBridge::DesktopBridge(flutter::BinaryMessenger* messenger, HWND window) :
       return;
     }
     if (name == "secretWrite") {
+      const wchar_t* item = Text(call, "slot") == "data-key" ? L"io.github.t3ns4ki.SchoolHub/data-key/v1" : kCredential;
       const auto token = Text(call, "token");
       if (token.empty() || token.size() > CRED_MAX_CREDENTIAL_BLOB_SIZE) { result->Error("TOKEN", "Token is empty or exceeds the Windows Credential Manager limit"); return; }
       CREDENTIALW credential{};
-      credential.Type = CRED_TYPE_GENERIC; credential.TargetName = const_cast<wchar_t*>(kCredential);
+      credential.Type = CRED_TYPE_GENERIC; credential.TargetName = const_cast<wchar_t*>(item);
       credential.UserName = const_cast<wchar_t*>(kId); credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
       credential.CredentialBlobSize = static_cast<DWORD>(token.size());
       credential.CredentialBlob = reinterpret_cast<LPBYTE>(const_cast<char*>(token.data()));
@@ -170,8 +222,9 @@ DesktopBridge::DesktopBridge(flutter::BinaryMessenger* messenger, HWND window) :
       return;
     }
     if (name == "secretRead") {
+      const wchar_t* item = Text(call, "slot") == "data-key" ? L"io.github.t3ns4ki.SchoolHub/data-key/v1" : kCredential;
       PCREDENTIALW credential = nullptr;
-      if (!CredReadW(kCredential, CRED_TYPE_GENERIC, 0, &credential)) {
+      if (!CredReadW(item, CRED_TYPE_GENERIC, 0, &credential)) {
         if (GetLastError() == ERROR_NOT_FOUND) result->Success(); else result->Error("SECRET_READ", "Windows Credential Manager could not read the token");
         return;
       }
@@ -180,7 +233,8 @@ DesktopBridge::DesktopBridge(flutter::BinaryMessenger* messenger, HWND window) :
       CredFree(credential); result->Success(Value(token)); return;
     }
     if (name == "secretClear") {
-      if (CredDeleteW(kCredential, CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND) result->Success(); else result->Error("SECRET_CLEAR", "Windows Credential Manager could not delete the token");
+      const wchar_t* item = Text(call, "slot") == "data-key" ? L"io.github.t3ns4ki.SchoolHub/data-key/v1" : kCredential;
+      if (CredDeleteW(item, CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND) result->Success(); else result->Error("SECRET_CLEAR", "Windows Credential Manager could not delete the token");
       return;
     }
     result->NotImplemented();

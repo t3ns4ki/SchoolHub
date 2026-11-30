@@ -230,8 +230,9 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       if (kv['diary'] != null) {
         platformAccounts[provider] = Diary.parse(jsonEncode(kv['diary']));
       }
-      if (_clients.containsKey(provider)) continue;
       final key = view['key'] as String?;
+      if (_clients[provider]?.accountKey == key && key != null) continue;
+      _clients.remove(provider)?.close();
       if (key == null) continue;
       Map<String, dynamic>? saved;
       try {
@@ -280,6 +281,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       await _workspace.select(provider);
       lastProvider = provider;
       await _workspace.raw.put({'lastProvider': provider});
+      await _restoreProviders();
       _loadView(await db.load());
     } finally {
       busy = false;
@@ -808,6 +810,9 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<(DiaryAccountClient, Diary)> _refreshAccount(int attempt) async {
+    if (_accountClient != null && _accountClient!.accountKey != sourcePath) {
+      _closeAccount();
+    }
     final current = _accountClient;
     if (current != null && current.authenticated) {
       try {
@@ -818,6 +823,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         _checkAccountAttempt(attempt);
         if (!error.key.endsWith('SessionExpired')) rethrow;
         _closeAccount();
+        await _workspace.forgetExpiredSession(source, sourcePath);
       }
     }
     _checkAccountAttempt(attempt);

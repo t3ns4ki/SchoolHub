@@ -285,6 +285,13 @@ class WorkspaceDatabase extends LocalDatabase {
     return value == null ? null : _map(value);
   }
 
+  Future<void> forgetExpiredSession(String provider, String key) async {
+    if (!vault.unlocked) return;
+    await vault.update(provider, {'sessions'}, (roles) {
+      _map(roles['sessions']!['accounts']).remove(key);
+    });
+  }
+
   Future<Map<String, dynamic>?> savedCredentials(
     String provider,
     String? key,

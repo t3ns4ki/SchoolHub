@@ -44,10 +44,15 @@ void main() {
       protector: (path, directory) async {
         if (failPointer &&
             !directory &&
-            File(path).parent.path == '${temp.path}/data/bilimclass') {
+            File(
+                  path,
+                ).parent.uri.pathSegments.where((s) => s.isNotEmpty).last ==
+                'bilimclass') {
           throw const VaultFailure('vaultWriteError');
         }
-        if (lockDuringWrite && !directory && path.contains('/bilimclass/')) {
+        if (lockDuringWrite &&
+            !directory &&
+            File(path).uri.pathSegments.contains('bilimclass')) {
           lockDuringWrite = false;
           vault.lockNow();
         }

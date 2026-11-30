@@ -33,22 +33,32 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('nav-settings')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Transparent'));
+      await tester.scrollUntilVisible(
+        find.text('Transparent'),
+        350,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Transparent'));
       await tester.pumpAndSettle();
       expect(s.design, 'liquidGlass');
       expect(find.byType(BackdropFilter), findsWidgets);
       expect(find.byKey(const ValueKey('schoolhub-avatar')), findsWidgets);
-      await tester.ensureVisible(
+      await tester.scrollUntilVisible(
         find.byKey(const ValueKey('reduce-transparency')),
+        250,
+        scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('reduce-transparency')));
       await tester.pumpAndSettle();
       expect(s.reduceTransparency, isTrue);
       expect(find.byType(BackdropFilter), findsNothing);
-      await tester.ensureVisible(find.text('Material 3 Expressive'));
+      await tester.scrollUntilVisible(
+        find.text('Material 3 Expressive'),
+        -250,
+        scrollable: find.byType(Scrollable).last,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Material 3 Expressive'));
       await tester.pumpAndSettle();
