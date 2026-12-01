@@ -140,6 +140,24 @@ void main() {
         );
 
   test(
+    'corrupt Kundelik registration cannot block BilimClass restoration',
+    () async {
+      final s = create();
+      await s.init();
+      await login(s, 'bilimclass', remember: true);
+      await s.vault!.update('kundelik', {'credentials'}, (roles) {
+        roles['credentials']!['application'] = {'invalid': true};
+      });
+      retire(s);
+      final restarted = create();
+      await restarted.init();
+      expect(restarted.bilimclassConnected, isTrue);
+      expect(restarted.kundelikConfigured, isFalse);
+      expect(restarted.securityError, 'vaultCorrupted');
+    },
+  );
+
+  test(
     'official application registration is opt-in, encrypted, lockable and removable',
     () async {
       final s = create();

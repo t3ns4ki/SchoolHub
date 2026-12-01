@@ -158,9 +158,7 @@ void main() {
           codeProvider: (_) async => 'synthetic-code',
           transport: (_, _, body) async => KundelikResponse(
             200,
-            body == null
-                ? jsonEncode(profile)
-                : '{"accessToken":"synthetic-token"}',
+            body == null ? jsonEncode(profile) : syntheticGrant(),
           ),
         );
         addTearDown(api.close);

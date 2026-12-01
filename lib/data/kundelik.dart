@@ -302,13 +302,16 @@ class KundelikClient implements DiaryAccountClient {
       receivedStatus = result.status;
       if (_closed) throw fail('Cancelled');
       final errorType = _errorType(result.body);
+      final sessionExchange =
+          body == null || body['grant_type'] == 'RefreshToken';
       if (result.status != 200 || errorType != null) {
         final reason = switch (errorType) {
           'authorizationoutofscope' => 'ScopeDenied',
           'authorizationinvalidtoken' ||
           'authorizationtokenrequired' ||
           'invalidtoken' ||
-          'tokenrequired' => body == null ? 'SessionExpired' : 'ClientDenied',
+          'tokenrequired' =>
+            sessionExchange ? 'SessionExpired' : 'ClientDenied',
           'authorizationnotowner' ||
           'authorizationownerforbidden' ||
           'authorizationsystemforbidden' => 'Forbidden',
@@ -317,7 +320,7 @@ class KundelikClient implements DiaryAccountClient {
           'parameterinvalid' ||
           'apihttpsrequired' => 'RequestRejected',
           'authorizationfailed' =>
-            body == null ? 'SessionExpired' : 'ClientDenied',
+            sessionExchange ? 'SessionExpired' : 'ClientDenied',
           _ => null,
         };
         if (result.status == 429 || errorType == 'apirequestlimit') {
@@ -336,7 +339,7 @@ class KundelikClient implements DiaryAccountClient {
           );
         }
         if (reason != null) throw fail(reason);
-        if (body != null && result.status == 401) {
+        if (result.status == 401 && !sessionExchange) {
           throw fail('ClientDenied');
         }
         if (result.status == 401) throw fail('SessionExpired');
@@ -556,18 +559,30 @@ class KundelikClient implements DiaryAccountClient {
   Future<void> _renew() async {
     final config = _registration(), refresh = _refreshToken, account = _account;
     if (refresh == null || account == null) throw failure('SessionExpired');
-    final response = await _request(
-      body: {
-        'grant_type': 'RefreshToken',
-        'refreshToken': refresh,
-        'client_id': config.clientId,
-        'client_secret': config.clientSecret,
-      },
-    );
     try {
-      _applyAuthorization(response, expectedAccount: account);
-    } catch (_) {
-      close();
+      final response = await _request(
+        body: {
+          'grant_type': 'RefreshToken',
+          'refreshToken': refresh,
+          'client_id': config.clientId,
+          'client_secret': config.clientSecret,
+        },
+      );
+      try {
+        _applyAuthorization(response, expectedAccount: account);
+      } catch (_) {
+        close();
+        rethrow;
+      }
+    } on KundelikFailure catch (error) {
+      if ({
+        'kundelikSessionExpired',
+        'kundelikClientDenied',
+        'kundelikScopeDenied',
+        'kundelikForbidden',
+      }.contains(error.key)) {
+        close();
+      }
       rethrow;
     }
   }

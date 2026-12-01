@@ -192,6 +192,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     if (busy) throw const VaultFailure('vaultBusy');
     config?.validate();
     if (save && !canRemember) throw const VaultFailure('vaultUnavailable');
+    if (config == null && vaultLocked) throw const VaultFailure('vaultLocked');
     busy = true;
     notifyListeners();
     try {
@@ -312,7 +313,13 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _restoreProviders() async {
-    await _loadKundelikRegistration();
+    try {
+      await _loadKundelikRegistration();
+    } catch (_) {
+      // A corrupt Kundelik registration must not prevent BilimClass restoration.
+      _kundelikRegistration = null;
+      securityError = 'vaultCorrupted';
+    }
     platformAccounts.clear();
     for (final provider in ['kundelik', 'bilimclass']) {
       Map<String, dynamic> view;

@@ -244,6 +244,121 @@ void main() {
       );
     },
   );
+  test(
+    'missing educational consent never fetches a profile or creates a session',
+    () async {
+      int calls = 0;
+      final api = KundelikClient(
+        registration: syntheticRegistration,
+        codeProvider: (_) async => 'synthetic-code',
+        transport: (_, _, _) async {
+          calls++;
+          final grant = jsonDecode(syntheticGrant()) as Map<String, dynamic>;
+          grant['scope'] = 'CommonInfo';
+          return KundelikResponse(200, jsonEncode(grant));
+        },
+      );
+      addTearDown(api.close);
+      await expectLater(
+        api.login('', ''),
+        throwsA(
+          isA<KundelikFailure>().having(
+            (e) => e.key,
+            'key',
+            'kundelikScopeDenied',
+          ),
+        ),
+      );
+      expect(calls, 1);
+      expect(api.authenticated, isFalse);
+    },
+  );
+  test(
+    'a rotated token belonging to another user is rejected before fetching that user',
+    () async {
+      int profiles = 0, exchanges = 0;
+      final api = KundelikClient(
+        registration: syntheticRegistration,
+        codeProvider: (_) async => 'synthetic-code',
+        transport: (_, _, body) async {
+          if (body != null) {
+            exchanges++;
+            return KundelikResponse(
+              200,
+              syntheticGrant(
+                account: exchanges == 1 ? '1001' : '9999',
+                refresh: true,
+              ),
+            );
+          }
+          if (++profiles > 1) return const KundelikResponse(401, '');
+          return const KundelikResponse(
+            200,
+            '{"id":1001,"firstName":"Synthetic"}',
+          );
+        },
+      );
+      addTearDown(api.close);
+      await api.login('', '');
+      await expectLater(
+        api.refresh(),
+        throwsA(
+          isA<KundelikFailure>().having(
+            (e) => e.key,
+            'key',
+            'kundelikAccountChanged',
+          ),
+        ),
+      );
+      expect(api.authenticated, isFalse);
+      expect(profiles, 2);
+      expect(exchanges, 2);
+    },
+  );
+  test(
+    'rejected refresh expires the session with no browser or password fallback',
+    () async {
+      int profiles = 0, exchanges = 0, browsers = 0;
+      final api = KundelikClient(
+        registration: syntheticRegistration,
+        codeProvider: (_) async {
+          browsers++;
+          return 'synthetic-code';
+        },
+        transport: (_, _, body) async {
+          if (body != null) {
+            if (++exchanges > 1) {
+              return const KundelikResponse(
+                401,
+                '{"type":"AuthorizationInvalidToken"}',
+              );
+            }
+            return KundelikResponse(200, syntheticGrant(refresh: true));
+          }
+          if (++profiles > 1) return const KundelikResponse(401, '');
+          return const KundelikResponse(
+            200,
+            '{"id":1001,"firstName":"Synthetic"}',
+          );
+        },
+      );
+      addTearDown(api.close);
+      await api.login('', '');
+      await expectLater(
+        api.refresh(),
+        throwsA(
+          isA<KundelikFailure>().having(
+            (e) => e.key,
+            'key',
+            'kundelikSessionExpired',
+          ),
+        ),
+      );
+      expect(exchanges, 2);
+      expect(browsers, 1);
+      expect(api.authenticated, isFalse);
+    },
+  );
   for (final type in [
     'AuthorizationOutOfScope',
     'AuthorizationNotOwner',

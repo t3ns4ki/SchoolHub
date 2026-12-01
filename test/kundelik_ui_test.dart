@@ -68,61 +68,68 @@ void main() {
       await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
     }
   });
-  for (final design in ['materialYou', 'liquidGlass']) {
-    testWidgets('Kundelik login and profile fit 320px with $design', (
-      tester,
-    ) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      tester.view.physicalSize = const Size(320, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final store = KundelikLoginStore()
-        ..design = design
-        ..animations = false;
-      addTearDown(store.dispose);
-      await tester.pumpWidget(SchoolHub(store: store));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('profile-open')));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('platform-login-kundelik')),
-      );
-      await tester.tap(find.byKey(const ValueKey('platform-login-kundelik')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('kundelik-password')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('kundelik-submit')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('kundelik-error')), findsOneWidget);
-      expect(find.text('synthetic-password'), findsNothing);
-      expect(tester.takeException(), isNull);
-      store.reject = false;
-      await tester.tap(find.byKey(const ValueKey('kundelik-submit')));
-      await tester.pumpAndSettle();
-      expect(find.text('Вымышленный профиль'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('kundelik-profile-scope')),
-        findsOneWidget,
-      );
-      expect(find.text('0.0%'), findsNothing);
-      for (final page in [
-        'schedule',
-        'grades',
-        'calculator',
-        'tasks',
-        'settings',
-      ]) {
-        await tester.tap(find.byKey(ValueKey('nav-$page')));
+  for (final (design, language) in [
+    ('materialYou', 'ru'),
+    ('materialYou', 'kk'),
+    ('liquidGlass', 'ru'),
+    ('liquidGlass', 'kk'),
+  ]) {
+    testWidgets(
+      'Kundelik OAuth login and profile fit 320px with $design $language',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        tester.view.physicalSize = const Size(320, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final store = KundelikLoginStore()
+          ..design = design
+          ..language = language
+          ..animations = false;
+        addTearDown(store.dispose);
+        await tester.pumpWidget(SchoolHub(store: store));
         await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull, reason: page);
-      }
-      expect(store.accountConnected, isFalse);
-      await tester.tap(find.byTooltip(store.t('refresh')));
-      await tester.pumpAndSettle();
-      expect(store.refreshed, isTrue);
-      expect(find.byType(AlertDialog), findsNothing);
-    });
+        await tester.tap(find.byKey(const ValueKey('profile-open')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('platform-login-kundelik')),
+        );
+        await tester.tap(find.byKey(const ValueKey('platform-login-kundelik')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('kundelik-password')), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('kundelik-submit')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('kundelik-error')), findsOneWidget);
+        expect(find.text('synthetic-password'), findsNothing);
+        expect(tester.takeException(), isNull);
+        store.reject = false;
+        await tester.tap(find.byKey(const ValueKey('kundelik-submit')));
+        await tester.pumpAndSettle();
+        expect(find.text('Вымышленный профиль'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('kundelik-profile-scope')),
+          findsOneWidget,
+        );
+        expect(find.text('0.0%'), findsNothing);
+        for (final page in [
+          'schedule',
+          'grades',
+          'calculator',
+          'tasks',
+          'settings',
+        ]) {
+          await tester.tap(find.byKey(ValueKey('nav-$page')));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: page);
+        }
+        expect(store.accountConnected, isFalse);
+        await tester.tap(find.byTooltip(store.t('refresh')));
+        await tester.pumpAndSettle();
+        expect(store.refreshed, isTrue);
+        expect(find.byType(AlertDialog), findsNothing);
+      },
+    );
   }
   for (final language in ['ru', 'kk', 'en']) {
     testWidgets(
