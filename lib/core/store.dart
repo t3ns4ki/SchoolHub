@@ -334,7 +334,12 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
         platformAccounts[provider] = Diary.parse(jsonEncode(kv['diary']));
       }
       final key = view['key'] as String?;
-      if (_clients[provider]?.accountKey == key && key != null) continue;
+      final existing = _clients[provider];
+      if (key != null &&
+          existing?.authenticated == true &&
+          existing!.accountKey == key) {
+        continue;
+      }
       _clients.remove(provider)?.close();
       if (key == null) continue;
       Map<String, dynamic>? saved;
@@ -974,7 +979,9 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<(DiaryAccountClient, Diary)> _refreshAccount(int attempt) async {
-    if (_accountClient != null && _accountClient!.accountKey != sourcePath) {
+    if (_accountClient != null &&
+        (!_accountClient!.authenticated ||
+            _accountClient!.accountKey != sourcePath)) {
       _closeAccount();
     }
     final current = _accountClient;

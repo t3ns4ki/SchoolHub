@@ -2,9 +2,24 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 serial="${ANDROID_SERIAL:-emulator-${EMULATOR_PORT:-5554}}"
+# Destructive diagnostics are limited to disposable remote CI emulators.
+if [[ "${CI:-}" != true || "$serial" != emulator-* ]]; then
+  echo 'Disposable CI emulator required'; exit 2
+fi
 app=io.github.t3ns4ki.schoolhub.debug
 report=cache/self-test/report.json
 mkdir -p dist/device
+collect_failure() {
+  local result=$?
+  if [[ $result -ne 0 ]]; then
+    # Only the synthetic self-test app runs in this fresh CI profile. Preserve
+    # bounded diagnostics, without changing or suppressing the failed result.
+    timeout 15 adb -s "$serial" logcat -d -v brief -t 800 'flutter:I' 'AndroidRuntime:E' '*:S' > dist/device/debug-startup-logcat.txt 2>/dev/null || true
+    timeout 15 adb -s "$serial" exec-out screencap -p > dist/device/debug-failure.png 2>/dev/null || true
+  fi
+  exit "$result"
+}
+trap collect_failure EXIT
 echo "Waiting for CI emulator: $serial"
 adb devices -l
 timeout 90 adb -s "$serial" wait-for-device

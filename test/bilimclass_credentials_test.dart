@@ -568,6 +568,7 @@ void main() {
     () async {
       final s = create();
       await s.init();
+      await login(s, 'bilimclass', remember: true);
       await login(s, 'kundelik', remember: true, password: true);
       final key = s.sourcePath;
       retire(s);
@@ -586,6 +587,9 @@ void main() {
       );
       expect(restarted.sourcePath, key);
       expect(restarted.diary, isNotNull);
+      // The closed Kundelik client must not block the other platform.
+      await restarted.selectPlatform('bilimclass');
+      expect(restarted.bilimclassConnected, isTrue);
     },
   );
   test(
