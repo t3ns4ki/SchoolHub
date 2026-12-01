@@ -1,3 +1,4 @@
+import 'support/kundelik_oauth_fixture.dart';
 import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
@@ -8,6 +9,7 @@ import 'bilimclass_http_test.dart' show Client, Response;
 class KundelikFixture {
   String account = '100000000000000001';
   int? reject;
+  bool canRefresh = false;
   int expired = 0, authorizations = 0;
   Completer<KundelikResponse>? pending;
   final requests = <(Uri, Map<String, String>, Map<String, dynamic>?)>[];
@@ -23,9 +25,9 @@ class KundelikFixture {
       if (reject != null) {
         return KundelikResponse(reject!, 'synthetic-sensitive-error');
       }
-      return const KundelikResponse(
+      return KundelikResponse(
         200,
-        '{"accessToken":"synthetic-kundelik-token"}',
+        syntheticGrant(account: account, refresh: canRefresh),
       );
     }
     if (expired > 0) {
@@ -45,13 +47,17 @@ class KundelikFixture {
     );
   }
 
-  KundelikClient client() => KundelikClient(transport: request);
+  KundelikClient client() => KundelikClient(
+    registration: syntheticRegistration,
+    codeProvider: (_) async => 'synthetic-code',
+    transport: request,
+  );
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'KunAPIPy wire protocol uses HTTPS, a POST body and a self-profile only',
+    'Official OAuth protocol uses HTTPS, a POST body and a self-profile only',
     () async {
       final f = KundelikFixture();
       final api = f.client();
@@ -64,15 +70,13 @@ void main() {
       expect(diary.marks, isEmpty);
       expect(diary.lessons, isEmpty);
       final auth = f.requests.first;
-      expect(
-        auth.$1.toString(),
-        'https://api.kundelik.kz/v2/authorizations/bycredentials',
-      );
+      expect(auth.$1.toString(), 'https://api.kundelik.kz/v2/authorizations');
       expect(auth.$1.query, isEmpty);
       expect(auth.$2.containsKey('Access-Token'), isFalse);
-      expect(auth.$3!['username'], 'synthetic-student');
-      expect(auth.$3!['password'], 'synthetic-password');
-      expect(auth.$3!['scope'], 'CommonInfo,EducationalInfo');
+      expect(auth.$3!['username'], isNull);
+      expect(auth.$3!['password'], isNull);
+      expect(auth.$3!['code'], 'synthetic-code');
+      expect(auth.$3!['grant_type'], 'AuthorizationCode');
       expect(auth.$3!['client_id'], isNotEmpty);
       expect(auth.$3!['client_secret'], isNotEmpty);
       for (final r in f.requests.skip(1)) {
@@ -85,10 +89,10 @@ void main() {
   );
 
   for (final (status, key) in [
-    (400, 'BadLogin'),
-    (401, 'BadLogin'),
+    (400, 'RequestRejected'),
+    (401, 'ClientDenied'),
     (403, 'Forbidden'),
-    (422, 'BadLogin'),
+    (422, 'RequestRejected'),
     (429, 'RateLimited'),
     (500, 'Service'),
     (502, 'Service'),
@@ -108,7 +112,10 @@ void main() {
           Response(status, 'synthetic-password/token/private-url'),
         );
         await HttpOverrides.runZoned(() async {
-          final api = KundelikClient();
+          final api = KundelikClient(
+            registration: syntheticRegistration,
+            codeProvider: (_) async => 'synthetic-code',
+          );
           addTearDown(api.close);
           await expectLater(
             api.login('synthetic-student', 'synthetic-password'),
@@ -122,7 +129,7 @@ void main() {
           );
         }, createHttpClient: (_) => http);
         expect(http.urls, [
-          Uri.parse('https://api.kundelik.kz/v2/authorizations/bycredentials'),
+          Uri.parse('https://api.kundelik.kz/v2/authorizations'),
         ]);
         expect(http.request.followRedirects, isFalse);
         expect(http.request.aborted, isTrue);
@@ -147,6 +154,8 @@ void main() {
         },
       ]) {
         final api = KundelikClient(
+          registration: syntheticRegistration,
+          codeProvider: (_) async => 'synthetic-code',
           transport: (_, _, body) async => KundelikResponse(
             200,
             body == null
@@ -162,6 +171,8 @@ void main() {
         expect(api.authenticated, isFalse);
       }
       final api = KundelikClient(
+        registration: syntheticRegistration,
+        codeProvider: (_) async => 'synthetic-code',
         transport: (_, _, _) async => KundelikResponse(
           200,
           jsonEncode({'accessToken': 'x' * (1024 * 1024)}),
@@ -203,6 +214,8 @@ void main() {
     () async {
       var now = DateTime(2026, 11, 29), calls = 0;
       final api = KundelikClient(
+        registration: syntheticRegistration,
+        codeProvider: (_) async => 'synthetic-code',
         clock: () => now,
         transport: (_, _, _) async {
           calls++;
@@ -229,25 +242,20 @@ void main() {
   );
 
   test(
-    'invalid credentials, malformed JSON and unsafe header tokens fail closed',
+    'user passwords are never transmitted; malformed JSON and unsafe tokens fail closed',
     () async {
       final f = KundelikFixture();
       final api = f.client();
       addTearDown(api.close);
-      for (final (login, password) in [
-        ('', 'x'),
-        ('student', ''),
-        ('bad\nname', 'x'),
-        ('x' * 513, 'password'),
-        ('student', 'x' * 4097),
-        ('student', '\u0000' * 4096),
-      ]) {
-        await expectLater(
-          api.login(login, password),
-          throwsA(isA<KundelikFailure>()),
-        );
-      }
-      expect(f.requests, isEmpty);
+      // The compatibility interface ignores user credentials entirely.
+      await api.login(
+        'synthetic-password-must-not-send',
+        'synthetic-password-must-not-send',
+      );
+      expect(
+        jsonEncode(f.requests.map((r) => r.$3).toList()),
+        isNot(contains('must-not-send')),
+      );
       for (final body in [
         '<html>synthetic-sensitive-error</html>',
         '[]',
@@ -257,6 +265,8 @@ void main() {
         '${'[' * 40}0${']' * 40}',
       ]) {
         final malformed = KundelikClient(
+          registration: syntheticRegistration,
+          codeProvider: (_) async => 'synthetic-code',
           transport: (_, _, _) async => KundelikResponse(200, body),
         );
         addTearDown(malformed.close);
@@ -279,6 +289,8 @@ void main() {
     'transport exceptions and closure cannot expose secrets or revive a session',
     () async {
       final broken = KundelikClient(
+        registration: syntheticRegistration,
+        codeProvider: (_) async => 'synthetic-code',
         transport: (_, _, _) async => throw StateError('synthetic-password'),
       );
       addTearDown(broken.close);

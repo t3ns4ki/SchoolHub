@@ -1,3 +1,4 @@
+import 'support/kundelik_oauth_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,8 @@ class EducationFixture {
   int? schoolZone = 5;
   int formativeMaximum = 10;
   KundelikClient client() => KundelikClient(
+    registration: syntheticRegistration,
+    codeProvider: (_) async => 'synthetic-code',
     transport: request,
     clock: () => DateTime(2026, 12, 1),
     pause: (duration) async {
@@ -51,15 +54,13 @@ class EducationFixture {
     expect(uri.userInfo, isEmpty);
     if (body != null) {
       authorizations++;
-      expect(uri.path, '/v2/authorizations/bycredentials');
+      expect(uri.path, '/v2/authorizations');
       expect(uri.query, isEmpty);
-      expect(body['scope'], 'CommonInfo,EducationalInfo');
-      return const KundelikResponse(
-        200,
-        '{"accessToken":"synthetic-educational-token"}',
-      );
+      expect(body['grant_type'], 'AuthorizationCode');
+      expect(body.containsKey('password'), isFalse);
+      return KundelikResponse(200, syntheticGrant());
     }
-    expect(headers['Access-Token'], 'synthetic-educational-token');
+    expect(headers['Access-Token'], 'synthetic-kundelik-token');
     dynamic value;
     switch (uri.path) {
       case '/v2/users/me':
@@ -366,7 +367,7 @@ void main() {
         'synthetic-private-contact',
         'synthetic-private-phone',
         'synthetic-private-birthday',
-        'synthetic-educational-token',
+        'synthetic-kundelik-token',
         'synthetic-password',
       ]) {
         expect(encoded, isNot(contains(secret)));

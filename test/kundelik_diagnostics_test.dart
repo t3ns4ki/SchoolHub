@@ -1,3 +1,4 @@
+import 'support/kundelik_oauth_fixture.dart';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:schoolhub/core/store.dart';
@@ -11,6 +12,8 @@ void main() {
     () async {
       int requests = 0;
       final api = KundelikClient(
+        registration: syntheticRegistration,
+        codeProvider: (_) async => 'synthetic-code',
         transport: (uri, headers, body) async {
           requests++;
           return const KundelikResponse(
@@ -37,12 +40,11 @@ void main() {
     'a failing self-membership call is not reported as an authentication failure',
     () async {
       final api = KundelikClient(
+        registration: syntheticRegistration,
+        codeProvider: (_) async => 'synthetic-code',
         transport: (uri, headers, body) async {
           if (body != null) {
-            return const KundelikResponse(
-              200,
-              '{"accessToken":"synthetic-token"}',
-            );
+            return KundelikResponse(200, syntheticGrant());
           }
           if (uri.path == '/v2/users/me') {
             return KundelikResponse(
@@ -76,6 +78,8 @@ void main() {
   );
   test('HTTP 200 API errors receive only fixed error labels', () async {
     final api = KundelikClient(
+      registration: syntheticRegistration,
+      codeProvider: (_) async => 'synthetic-code',
       transport: (uri, headers, body) async => const KundelikResponse(
         200,
         '{"type":"apiServerError","description":"synthetic-private-error-body"}',

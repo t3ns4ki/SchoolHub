@@ -2,12 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/store.dart';
 import 'motion.dart';
+import 'kundelik_login.dart';
 
 Future<void> showBilimclassLogin(BuildContext context, AppStore store) =>
     _showSchoolLogin(context, store, 'bilimclass');
 
 Future<void> showKundelikLogin(BuildContext context, AppStore store) =>
-    _showSchoolLogin(context, store, 'kundelik');
+    showKundelikOfficialLogin(context, store);
 
 Future<void> _showSchoolLogin(
   BuildContext context,

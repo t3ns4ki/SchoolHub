@@ -1,4 +1,96 @@
 const _text = <String, List<String>>{
+  "kundelikOfficialHint": [
+    "Вход через официальный сайт Kundelik в системном браузере. Пароль Kundelik в SchoolHub не вводится и не сохраняется.",
+    "Жүйелік браузерде Kundelik ресми сайты арқылы кіру. Kundelik құпиясөзі SchoolHub ішінде енгізілмейді және сақталмайды.",
+    "Sign in on the official Kundelik website in your system browser. SchoolHub does not collect or save your Kundelik password.",
+  ],
+  "kundelikRegistrationRequired": [
+    "Для официального API нужна регистрация SchoolHub у Kundelik и разрешённый способ возврата в приложение. Доступ ещё не настроен.",
+    "Ресми API үшін SchoolHub қолданбасын Kundelik жүйесінде тіркеу және қолданбаға қайту тәсілін мақұлдау қажет. Қолжетімділік әлі бапталмаған.",
+    "The official API requires SchoolHub registration with Kundelik and an approved return URI. Access is not configured.",
+  ],
+  "kundelikRegistrationHelp": [
+    "Введи только реквизиты собственного приложения, выданные Kundelik. Для этой версии Kundelik должен разрешить точный локальный адрес возврата http://127.0.0.1:порт/путь (порт 1024–65535). Поддержка такого адреса провайдером пока не подтверждена. Не используй ключи чужих приложений. Не публикуй секрет в сборках.",
+    "Тек Kundelik берген өз қолданбаңыздың деректерін енгізіңіз. Осы нұсқа үшін Kundelik нақты http://127.0.0.1:порт/жол жергілікті қайту мекенжайын мақұлдауы керек (порт 1024–65535). Провайдердің мұндай мекенжайды қолдайтыны әлі расталмаған. Басқа қолданбалардың кілттерін пайдаланбаңыз. Құпия кілтті жинақтарда жарияламаңыз.",
+    "Enter credentials issued by Kundelik for your own application only. This version requires provider approval of the exact local return URI http://127.0.0.1:port/path (port 1024–65535). Provider support for this redirect is not yet confirmed. Do not use another application’s keys or publish the secret in binaries.",
+  ],
+  "kundelikRegistrationReady": [
+    "Реквизиты настроены локально. Это не подтверждает разрешение или работоспособность доступа.",
+    "Деректер құрылғыда бапталған. Бұл рұқсатты немесе қолжетімділіктің жұмысын растамайды.",
+    "Registration configured locally. This does not confirm provider approval or working access.",
+  ],
+  "kundelikConfigure": [
+    "Официальный доступ Kundelik",
+    "Kundelik ресми қолжетімділігі",
+    "Official Kundelik access",
+  ],
+  "kundelikClientId": ["ID приложения", "Қолданба ID-і", "Application ID"],
+  "kundelikClientSecret": [
+    "Секрет приложения",
+    "Қолданбаның құпия кілті",
+    "Application secret",
+  ],
+  "kundelikRedirect": [
+    "Разрешённый адрес возврата",
+    "Мақұлданған қайту мекенжайы",
+    "Approved return URI",
+  ],
+  "kundelikSaveRegistration": [
+    "Сохранить реквизиты в зашифрованном хранилище",
+    "Деректерді шифрланған қоймада сақтау",
+    "Save registration in the encrypted vault",
+  ],
+  "kundelikForgetRegistration": [
+    "Удалить реквизиты",
+    "Деректерді жою",
+    "Remove registration",
+  ],
+  "kundelikRegistrationInvalid": [
+    "Проверь ID, секрет приложения и локальный адрес возврата, выданные или разрешённые Kundelik.",
+    "Kundelik берген немесе мақұлдаған ID-ді, құпия кілтті және жергілікті қайту мекенжайын тексеріңіз.",
+    "Check the application ID, secret and local return URI issued or approved by Kundelik.",
+  ],
+  "kundelikBrowserLogin": [
+    "Войти через браузер",
+    "Браузер арқылы кіру",
+    "Sign in with browser",
+  ],
+  "kundelikBrowserWaiting": [
+    "Заверши вход и согласие на сайте Kundelik в браузере.",
+    "Браузерде Kundelik сайтында кіруді және келісімді аяқтаңыз.",
+    "Complete sign-in and consent on the Kundelik website in your browser.",
+  ],
+  "kundelikClientDenied": [
+    "Kundelik отклонил доступ приложения. Проверь регистрацию и её разрешения; это не означает неверный пароль пользователя.",
+    "Kundelik қолданбаның қолжетімділігін қабылдамады. Тіркеуді және рұқсаттарды тексеріңіз; бұл пайдаланушы құпиясөзінің қате екенін білдірмейді.",
+    "Kundelik rejected application access. Check registration and permissions; this does not mean the user password is incorrect.",
+  ],
+  "kundelikScopeDenied": [
+    "Kundelik не предоставил необходимые разрешения CommonInfo и EducationalInfo.",
+    "Kundelik қажетті CommonInfo және EducationalInfo рұқсаттарын бермеді.",
+    "Kundelik did not grant the required CommonInfo and EducationalInfo permissions.",
+  ],
+  "kundelikAuthorizationDenied": [
+    "Вход отменён или доступ не разрешён на сайте Kundelik.",
+    "Kundelik сайтында кіру тоқтатылды немесе рұқсат берілмеді.",
+    "Sign-in was cancelled or access was denied on the Kundelik website.",
+  ],
+  "kundelikAuthorizationTimeout": [
+    "Время ожидания входа истекло. Попробуй ещё раз.",
+    "Кіруді күту уақыты аяқталды. Қайталап көріңіз.",
+    "Sign-in timed out. Please try again.",
+  ],
+  "kundelikAuthorizationUnavailable": [
+    "Не удалось открыть браузер или локальный адрес возврата. Проверь разрешённый адрес и доступность порта.",
+    "Браузерді немесе жергілікті қайту мекенжайын ашу мүмкін болмады. Мақұлданған мекенжайды және порттың қолжетімділігін тексеріңіз.",
+    "Could not open the browser or local callback. Check the approved URI and port availability.",
+  ],
+  "kundelikSessionUpgrade": [
+    "Старая сессия KunAPIPy не подходит для официального клиента. Настрой доступ SchoolHub и войди через браузер. Сохранённые данные не удалены.",
+    "Ескі KunAPIPy сеансы ресми клиентке жарамайды. SchoolHub қолжетімділігін баптап, браузер арқылы кіріңіз. Сақталған деректер жойылған жоқ.",
+    "The old KunAPIPy session cannot be used by the official client. Configure SchoolHub access and sign in with your browser. Saved data was preserved.",
+  ],
+
   "rememberMe": ["Запомнить меня", "Мені есте сақтау", "Remember me"],
   "rememberSessionHint": [
     "Сохранить сессию на этом устройстве в зашифрованном файле.",
@@ -440,9 +532,9 @@ const _text = <String, List<String>>{
   'kundelikSignIn': ['Войти', 'Кіру', 'Sign in'],
   'kundelik': ["Күнделік", "Күнделік", "Kundelik"],
   "kundelikLoginHint": [
-    "Вход напрямую в Күнделік по совместимому протоколу KunAPIPy. SchoolHub запрашивает профиль и учебные данные. Сохранять сессию и пароль можно только по твоему выбору, локально и в зашифрованном виде.",
-    "KunAPIPy үйлесімді хаттамасы арқылы Күнделікке тікелей кіру. SchoolHub профиль мен оқу деректерін сұрайды. Сеанс пен құпиясөз тек өз таңдауыңызбен құрылғыда шифрланып сақталады.",
-    "Sign in directly to Күнделік using the KunAPIPy-compatible protocol. SchoolHub requests your profile and educational data. Session and password saving is optional, local and encrypted.",
+    "Вход через официальный сайт Kundelik в браузере; пароль SchoolHub не получает. Нужна регистрация приложения и разрешённый адрес возврата.",
+    "Браузерде Kundelik ресми сайты арқылы кіру; SchoolHub құпиясөзді алмайды. Қолданбаны тіркеу және қайту мекенжайын мақұлдау қажет.",
+    "Sign in through the official Kundelik website in your browser; SchoolHub does not receive your password. Application registration and an approved return URI are required.",
   ],
   "kundelikScopeHint": [
     "Учебные данные для этого профиля недоступны: нужен профиль ученика с активной школьной группой. Можно пользоваться личными заданиями или войти другим аккаунтом.",

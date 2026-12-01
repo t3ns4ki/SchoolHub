@@ -272,16 +272,8 @@ class KundelikDiaryLoader {
 
   Future<Diary> load(Map<String, dynamic> user, Diary profile) async {
     person = entity(user, 'personId');
-    var roles = list(user['roles'] ?? [], maximum: 100);
-    if (!roles.contains('EduStudent')) {
-      final context = object(await request('/v2/users/me/context'));
-      if (id(context['userId']) != entity(user) ||
-          id(context['personId']) != person) {
-        throw failure('AccountChanged');
-      }
-      roles = list(context['roles'] ?? [], maximum: 100);
-      if (!roles.contains('EduStudent')) return profile;
-    }
+    final roles = list(user['roles'] ?? [], maximum: 100);
+    if (roles.isNotEmpty && !roles.contains('EduStudent')) return profile;
     _ownGroups.addAll(
       list(await request('/v2/users/me/edu-groups'), maximum: 50).map(id),
     );
@@ -557,7 +549,10 @@ class KundelikDiaryLoader {
               .where((e) => e.key.toLowerCase() == type.toLowerCase())
               .firstOrNull
               ?.value;
-      if (max == null && scale is List) {
+      if (max == null &&
+          scale is List &&
+          (type.toLowerCase() == 'formativemark' ||
+              work?['markType'] == 'FormativeMark')) {
         final allowed =
             list(scale, maximum: 1000)
                 .whereType<String>()

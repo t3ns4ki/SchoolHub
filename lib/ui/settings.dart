@@ -7,6 +7,7 @@ import 'bug_report.dart';
 import '../core/app_info.dart';
 import 'expressive.dart';
 import 'glass.dart';
+import 'kundelik_login.dart';
 
 typedef RunAction =
     Future<void> Function(Future<void> Function() run, {String? success});
@@ -81,6 +82,13 @@ class SettingsPage extends StatelessWidget {
                 label: Text(
                   s.t(s.canRemember ? 'lockStorage' : 'unlockStorage'),
                 ),
+              ),
+              TextButton.icon(
+                onPressed: s.busy
+                    ? null
+                    : () => showKundelikConfiguration(context, s),
+                icon: const Icon(Icons.verified_user_outlined),
+                label: Text(s.t('kundelikConfigure')),
               ),
               TextButton.icon(
                 onPressed: s.busy || !s.canRemember

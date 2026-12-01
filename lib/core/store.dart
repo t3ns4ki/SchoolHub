@@ -13,6 +13,7 @@ import '../data/workspace_database.dart';
 import '../data/desktop.dart';
 import '../data/bilimclass.dart';
 import '../data/kundelik.dart';
+import '../data/kundelik_oauth.dart';
 import '../data/source.dart';
 import '../data/bilimclass_login_vault.dart';
 import 'calculator.dart';
@@ -75,7 +76,9 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   DateTime _lastRefreshAttempt = DateTime.fromMillisecondsSinceEpoch(0);
   final BilimclassClient Function() _bilimclassFactory;
   DiaryAccountClient? _connecting;
-  final KundelikClient Function() _kundelikFactory;
+  late final KundelikClient Function() _kundelikFactory;
+  KundelikRegistration? _kundelikRegistration;
+  bool get kundelikConfigured => _kundelikRegistration != null;
   final KundelikLoginVault _kundelikVault;
   final BilimclassLoginVault _loginVault;
   bool _committingLogin = false;
@@ -163,8 +166,60 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }) : _providedVault = encryptedVault,
        _bilimclassFactory = bilimclassFactory ?? BilimclassClient.new,
        _loginVault = loginVault ?? BilimclassLoginVault(),
-       _kundelikFactory = kundelikFactory ?? KundelikClient.new,
-       _kundelikVault = kundelikVault ?? KundelikLoginVault();
+       _kundelikVault = kundelikVault ?? KundelikLoginVault() {
+    _kundelikFactory =
+        kundelikFactory ??
+        () => KundelikClient(
+          registration: _kundelikRegistration,
+          oauthFlow: KundelikOAuthFlow(Desktop.open),
+        );
+  }
+
+  Future<void> _loadKundelikRegistration() async {
+    if (!canRemember) return;
+    final saved = (await vault!.read('kundelik', 'credentials'))['application'];
+    if (saved != null) {
+      _kundelikRegistration = KundelikRegistration.fromJson(
+        Map<String, dynamic>.from(saved as Map),
+      );
+    }
+  }
+
+  Future<void> configureKundelik(
+    KundelikRegistration? config, {
+    bool save = false,
+  }) async {
+    if (busy) throw const VaultFailure('vaultBusy');
+    config?.validate();
+    if (save && !canRemember) throw const VaultFailure('vaultUnavailable');
+    busy = true;
+    notifyListeners();
+    try {
+      if (canRemember) {
+        await vault!.update('kundelik', {'credentials'}, (roles) {
+          roles['credentials']!.remove('application');
+          if (save && config != null) {
+            roles['credentials']!['application'] = config.toJson();
+          }
+        });
+        final verified = (await vault!.read(
+          'kundelik',
+          'credentials',
+        ))['application'];
+        if (jsonEncode(verified) !=
+            jsonEncode(save ? config?.toJson() : null)) {
+          throw const VaultFailure('vaultMigrationError');
+        }
+      }
+      _clients.remove('kundelik')?.close();
+      _kundelikRegistration = config;
+      _providerRetryAfter.remove('kundelik');
+      _kundelikCooldownFailure = null;
+    } finally {
+      busy = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
 
   Future<SavedBilimclassLogin?> _savedLogin(String provider) async {
     final saved = await _workspace.savedCredentials(provider, null);
@@ -257,6 +312,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _restoreProviders() async {
+    await _loadKundelikRegistration();
     platformAccounts.clear();
     for (final provider in ['kundelik', 'bilimclass']) {
       Map<String, dynamic> view;
@@ -291,9 +347,16 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
           throw const VaultFailure('vaultCorrupted');
         }
         _clients[provider] = candidate;
-      } catch (_) {
+      } catch (error) {
         candidate.close();
-        securityError = 'vaultCorrupted';
+        if (error is! KundelikFailure ||
+            !{
+              'kundelikRegistrationRequired',
+              'kundelikSessionUpgrade',
+              'kundelikScopeDenied',
+            }.contains(error.key)) {
+          securityError = 'vaultCorrupted';
+        }
       }
     }
   }
@@ -382,6 +445,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       _clients.clear();
       platformAccounts.clear();
       vault!.lockNow();
+      _kundelikRegistration = null;
       _workspace.clearDecoded();
       diary = null;
       personal = {};
@@ -403,6 +467,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     try {
       await _workspace.forgetAllAuthentication();
+      _kundelikRegistration = null;
     } finally {
       busy = false;
       if (!_disposed) notifyListeners();
@@ -919,6 +984,9 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     _checkAccountAttempt(attempt);
+    if (source == 'kundelik') {
+      throw const KundelikFailure('kundelikSessionExpired');
+    }
     final saved = await _savedLogin(source);
     _checkAccountAttempt(attempt);
     if (saved == null || saved.accountKey != sourcePath) {
@@ -966,11 +1034,14 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
     bool rememberPassword = false,
   }) => _connectAccount(
     'kundelik',
-    login,
-    password,
+    '',
+    '',
     rememberMe: rememberMe,
-    rememberPassword: rememberPassword,
+    rememberPassword: false,
   );
+
+  Future<void> connectKundelikOfficial({bool rememberMe = false}) =>
+      connectKundelik('', '', rememberMe: rememberMe);
 
   Future<void> _connectAccount(
     String provider,
@@ -1005,7 +1076,9 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
             await candidate.login(login, password);
             return candidate.refresh();
           })().timeout(
-            const Duration(seconds: 90),
+            provider == 'kundelik'
+                ? const Duration(minutes: 4)
+                : const Duration(seconds: 90),
             onTimeout: () {
               candidate.close();
               throw _providerFailure(provider, 'Network');
@@ -1226,6 +1299,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
       localPersonal.removeWhere((key, value) => value['task'] == null);
       personal = localPersonal;
       if (!cacheOnly) {
+        _kundelikRegistration = null;
         design = 'materialYou';
         reduceTransparency = false;
         backgroundPath = '';
@@ -1278,6 +1352,10 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
                   'bilimUpgrade',
                   'bilimResponse',
                   'bilimDuplicateSoch',
+                  'kundelikRegistrationRequired',
+                  'kundelikClientDenied',
+                  'kundelikScopeDenied',
+                  'kundelikSessionUpgrade',
                   'kundelikBadLogin',
                   'kundelikForbidden',
                   'kundelikAccountChanged',
@@ -1336,6 +1414,7 @@ class AppStore extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    _kundelikRegistration = null;
     cancelBilimclassLogin();
     for (final client in _clients.values) {
       client.close();

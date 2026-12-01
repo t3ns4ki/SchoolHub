@@ -1,3 +1,4 @@
+import '../support/kundelik_oauth_fixture.dart';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:schoolhub/data/bilimclass.dart';
@@ -75,7 +76,10 @@ void main() {
           );
           await HttpOverrides.runZoned(() async {
             api = provider == 'kundelik'
-                ? KundelikClient()
+                ? KundelikClient(
+                    registration: syntheticRegistration,
+                    codeProvider: (_) async => 'synthetic-code',
+                  )
                 : BilimclassClient();
             await expectLater(
               api!.login('synthetic-login', 'synthetic-password'),

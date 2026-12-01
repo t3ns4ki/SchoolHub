@@ -1,3 +1,4 @@
+import 'support/kundelik_oauth_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -138,6 +139,45 @@ void main() {
           rememberPassword: password,
         );
 
+  test(
+    'official application registration is opt-in, encrypted, lockable and removable',
+    () async {
+      final s = create();
+      await s.init();
+      await s.configureKundelik(syntheticRegistration, save: true);
+      expect(s.kundelikConfigured, isTrue);
+      final stored = await s.vault!.read('kundelik', 'credentials');
+      expect(
+        stored['application']['clientSecret'],
+        syntheticRegistration.clientSecret,
+      );
+      await for (final file in temp.list(recursive: true, followLinks: false)) {
+        if (file is File) {
+          final bytes = utf8.decode(
+            await file.readAsBytes(),
+            allowMalformed: true,
+          );
+          expect(bytes, isNot(contains(syntheticRegistration.clientSecret)));
+        }
+      }
+      await s.lockStorage();
+      expect(s.kundelikConfigured, isFalse);
+      await s.unlockStorage();
+      expect(s.kundelikConfigured, isTrue);
+      await s.configureKundelik(null);
+      expect(s.kundelikConfigured, isFalse);
+      expect(
+        (await s.vault!.read('kundelik', 'credentials'))['application'],
+        isNull,
+      );
+      await s.configureKundelik(syntheticRegistration);
+      retire(s);
+      final restarted = create();
+      await restarted.init();
+      expect(restarted.kundelikConfigured, isFalse);
+    },
+  );
+
   for (final status in [503, 400]) {
     test(
       'Kundelik store cooldown preserves service diagnostics without repeating authentication: $status',
@@ -161,7 +201,7 @@ void main() {
             isA<KundelikFailure>().having(
               (e) => e.key,
               'cooldown',
-              status == 503 ? 'kundelikService' : 'kundelikRateLimited',
+              status == 503 ? 'kundelikService' : 'kundelikRequestRejected',
             ),
           ),
         );
@@ -235,11 +275,16 @@ void main() {
         final s = create();
         await s.init();
         await login(s, provider, remember: true, password: true);
-        final saved = (await (s.db as WorkspaceDatabase).savedCredentials(
+        final accountKey = s.sourcePath;
+        final saved = await (s.db as WorkspaceDatabase).savedCredentials(
           provider,
-          s.sourcePath,
-        ))!;
-        expect(saved['password'], 'synthetic-password');
+          accountKey,
+        );
+        if (provider == 'kundelik') {
+          expect(saved, isNull); // OAuth never persists a Kundelik password.
+        } else {
+          expect(saved!['password'], 'synthetic-password');
+        }
         expect(keyBackend.value, isNot(contains('synthetic-password')));
         await s.exportPersonal('${temp.path}/export.json');
         await for (final file in temp.list(
@@ -268,15 +313,12 @@ void main() {
         expect(
           await (s.db as WorkspaceDatabase).savedCredentials(
             provider,
-            saved['accountKey'] as String,
+            accountKey,
           ),
           isNull,
         );
         expect(
-          await (s.db as WorkspaceDatabase).savedSession(
-            provider,
-            saved['accountKey'] as String,
-          ),
+          await (s.db as WorkspaceDatabase).savedSession(provider, accountKey),
           isNull,
         );
         expect(s.diary, isNull);
@@ -284,8 +326,9 @@ void main() {
     );
 
     test(
-      '$provider reauthenticates once after expiry only with password consent',
+      '$provider renews once using its supported saved credential',
       () async {
+        if (provider == 'kundelik') kundelik.canRefresh = true;
         final s = create();
         await s.init();
         await login(s, provider, remember: true, password: true);

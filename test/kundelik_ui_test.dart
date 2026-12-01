@@ -31,12 +31,9 @@ class KundelikLoginStore extends AppStore {
   }
 
   @override
-  Future<void> connectKundelik(
-    String login,
-    String password, {
-    bool rememberMe = false,
-    bool rememberPassword = false,
-  }) async {
+  bool get kundelikConfigured => true;
+  @override
+  Future<void> connectKundelikOfficial({bool rememberMe = false}) async {
     if (reject) throw const KundelikFailure('kundelikBadLogin');
     diary = Diary.parse(
       jsonEncode({
@@ -94,31 +91,13 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('platform-login-kundelik')));
       await tester.pumpAndSettle();
-      final login = find.byKey(const ValueKey('kundelik-login'));
-      final password = find.byKey(const ValueKey('kundelik-password'));
-      expect(
-        tester
-            .widget<EditableText>(
-              find.descendant(
-                of: password,
-                matching: find.byType(EditableText),
-              ),
-            )
-            .obscureText,
-        isTrue,
-      );
-      await tester.ensureVisible(login);
-      await tester.enterText(login, 'synthetic-student');
-      await tester.ensureVisible(password);
-      await tester.enterText(password, 'synthetic-password');
+      expect(find.byKey(const ValueKey('kundelik-password')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('kundelik-submit')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('kundelik-error')), findsOneWidget);
       expect(find.text('synthetic-password'), findsNothing);
       expect(tester.takeException(), isNull);
       store.reject = false;
-      await tester.ensureVisible(password);
-      await tester.enterText(password, 'synthetic-password');
       await tester.tap(find.byKey(const ValueKey('kundelik-submit')));
       await tester.pumpAndSettle();
       expect(find.text('Вымышленный профиль'), findsOneWidget);

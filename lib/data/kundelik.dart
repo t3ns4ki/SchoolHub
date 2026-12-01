@@ -8,6 +8,8 @@ import '../core/failures.dart';
 import '../core/models.dart';
 import 'safe_input.dart';
 import 'source.dart';
+import 'kundelik_oauth.dart';
+export 'kundelik_oauth.dart' show KundelikRegistration;
 
 enum KundelikOperation {
   auth,
@@ -80,21 +82,14 @@ typedef KundelikTransport =
       Map<String, dynamic>? body,
     );
 
-/// Dart adaptation of Bs0Dd/KunAPIPy, commit 3dba3d3 (Unlicense).
-/// Educational fields follow the official Partners API 2.0 schema. Only the
-/// authenticated pupil's memberships and person-scoped records are requested.
-/// No browser scraping, Python runtime, proxy server or third-party requests.
+/// Independent SchoolHub client for the official Partners API 2.0.
+/// Authorization uses the documented OAuth code/refresh exchange only.
 class KundelikClient implements DiaryAccountClient {
-  // Public compatibility parameters published by KunAPIPy, not user secrets.
-  // Deployments with their own registered client can override these at build time.
-  static const _clientId = String.fromEnvironment(
-    'SCHOOLHUB_KUNDELIK_CLIENT_ID',
-    defaultValue: '387d44e3-e0c9-4265-a9e4-a4caaad5111c',
-  );
-  static const _clientSecret = String.fromEnvironment(
-    'SCHOOLHUB_KUNDELIK_CLIENT_SECRET',
-    defaultValue: '8a7d709c-fdbb-4047-b0ea-8947afe89d67',
-  );
+  final KundelikRegistration? registration;
+  final KundelikCodeProvider? codeProvider;
+  final KundelikOAuthFlow? oauthFlow;
+  String? _refreshToken;
+  DateTime? _expiresAt;
   final HttpClient _http = HttpClient()
     ..connectionTimeout = const Duration(seconds: 15);
   final KundelikTransport? transport;
@@ -107,6 +102,9 @@ class KundelikClient implements DiaryAccountClient {
   KundelikFailure? _cooldownFailure;
   KundelikClient({
     this.transport,
+    this.registration,
+    this.codeProvider,
+    this.oauthFlow,
     DateTime Function()? clock,
     Future<void> Function(Duration)? pause,
   }) : clock = clock ?? DateTime.now,
@@ -174,7 +172,7 @@ class KundelikClient implements DiaryAccountClient {
       try {
         return await _requestOnce(body: body, path: path, query: query);
       } on KundelikFailure catch (error) {
-        // Password submissions and HTTP errors are never automatically repeated.
+        // OAuth exchanges and HTTP errors are never automatically repeated.
         if (body != null ||
             attempt != 0 ||
             error.key != 'kundelikNetwork' ||
@@ -207,7 +205,7 @@ class KundelikClient implements DiaryAccountClient {
     // Credentials have one fixed destination. Educational paths are constructed
     // from validated self-membership IDs; the authority never comes from input.
     final endpoint = body != null
-        ? '/v2/authorizations/bycredentials'
+        ? '/v2/authorizations'
         : path ?? '/v2/users/me';
     if (!endpoint.startsWith('/v2/') ||
         endpoint.contains('..') ||
@@ -288,20 +286,58 @@ class KundelikClient implements DiaryAccountClient {
             retryAfter: retry,
           );
         } else {
-          // Error bodies may contain credentials or HTML; never decode or log them.
-          await response.listen((_) {}).cancel();
-          result = KundelikResponse(status, '', retryAfter: retry);
+          // Only a bounded, whitelisted error type is interpreted below. The
+          // description and raw body are never exposed to UI, logs or reports.
+          String errorBody = '';
+          try {
+            errorBody = utf8.decode(
+              await readBoundedBytes(response, maximum: 16384),
+            );
+          } catch (_) {
+            /* Keep the HTTP status even for HTML/oversized errors. */
+          }
+          result = KundelikResponse(status, errorBody, retryAfter: retry);
         }
       }
       receivedStatus = result.status;
       if (_closed) throw fail('Cancelled');
-      if (result.status != 200) {
-        if (result.status == 429) {
+      final errorType = _errorType(result.body);
+      if (result.status != 200 || errorType != null) {
+        final reason = switch (errorType) {
+          'authorizationoutofscope' => 'ScopeDenied',
+          'authorizationinvalidtoken' ||
+          'authorizationtokenrequired' ||
+          'invalidtoken' ||
+          'tokenrequired' => body == null ? 'SessionExpired' : 'ClientDenied',
+          'authorizationnotowner' ||
+          'authorizationownerforbidden' ||
+          'authorizationsystemforbidden' => 'Forbidden',
+          'apiresourceunavailable' || 'apimethodnotsupported' => 'Endpoint',
+          'invalidrequest' ||
+          'parameterinvalid' ||
+          'apihttpsrequired' => 'RequestRejected',
+          'authorizationfailed' =>
+            body == null ? 'SessionExpired' : 'ClientDenied',
+          _ => null,
+        };
+        if (result.status == 429 || errorType == 'apirequestlimit') {
           final delay = _delay(result.retryAfter);
           throw backoff(fail('RateLimited', delay: delay));
         }
-        if (body != null && [400, 401, 422].contains(result.status)) {
-          throw fail('BadLogin');
+        if (errorType == 'apiservererror' || errorType == 'apiunknownerror') {
+          throw backoff(
+            fail(
+              'Service',
+              delay: _delay(result.retryAfter, fallback: 30),
+              apiProblem: errorType == 'apiservererror'
+                  ? KundelikApiProblem.server
+                  : KundelikApiProblem.unknown,
+            ),
+          );
+        }
+        if (reason != null) throw fail(reason);
+        if (body != null && result.status == 401) {
+          throw fail('ClientDenied');
         }
         if (result.status == 401) throw fail('SessionExpired');
         if (result.status == 403) throw fail('Forbidden');
@@ -330,24 +366,6 @@ class KundelikClient implements DiaryAccountClient {
       if (decoded is! Map<String, dynamic> && decoded is! List) {
         throw fail('Response');
       }
-      if (decoded is Map<String, dynamic>) {
-        final type = decoded['type'];
-        if (type == 'authorizationFailed') {
-          throw fail(body == null ? 'SessionExpired' : 'BadLogin');
-        }
-        if (type == 'apiServerError' || type == 'apiUnknownError') {
-          throw backoff(
-            fail(
-              'Service',
-              delay: const Duration(seconds: 30),
-              apiProblem: type == 'apiServerError'
-                  ? KundelikApiProblem.server
-                  : KundelikApiProblem.unknown,
-            ),
-          );
-        }
-        if (type == 'parameterInvalid') throw fail('Response');
-      }
       succeeded = true;
       return decoded;
     } on KundelikFailure {
@@ -360,6 +378,38 @@ class KundelikClient implements DiaryAccountClient {
       throw fail(_closed ? 'Cancelled' : 'Network');
     } finally {
       if (!succeeded) active?.abort();
+    }
+  }
+
+  String? _errorType(String raw) {
+    if (raw.length > 16384) return null;
+    try {
+      final decoded = decodeBoundedJson(raw, maximum: 16384, depthLimit: 8);
+      final type = decoded is Map ? decoded['type'] : null;
+      if (type is! String || type.length > 80) return null;
+      final normalized = type.toLowerCase();
+      const known = {
+        'authorizationoutofscope',
+        'authorizationinvalidtoken',
+        'authorizationtokenrequired',
+        'invalidtoken',
+        'tokenrequired',
+        'authorizationnotowner',
+        'authorizationownerforbidden',
+        'authorizationsystemforbidden',
+        'apiresourceunavailable',
+        'apimethodnotsupported',
+        'invalidrequest',
+        'parameterinvalid',
+        'apihttpsrequired',
+        'authorizationfailed',
+        'apirequestlimit',
+        'apiservererror',
+        'apiunknownerror',
+      };
+      return known.contains(normalized) ? normalized : null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -411,50 +461,113 @@ class KundelikClient implements DiaryAccountClient {
     );
   }
 
+  KundelikRegistration _registration() {
+    final value = registration;
+    if (value == null) throw failure('RegistrationRequired');
+    value.validate();
+    return value;
+  }
+
+  /// Compatibility with DiaryAccountClient: no username/password is transmitted
+  /// or used. User authentication happens exclusively on the provider's site.
   @override
   Future<void> login(String username, String password) async {
-    if (username.trim().isEmpty ||
-        username.length > 512 ||
-        password.isEmpty ||
-        password.length > 4096 ||
-        utf8
-                .encode(
-                  jsonEncode({'username': username, 'password': password}),
-                )
-                .length >
-            12000 ||
-        username.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
-      throw failure('BadLogin');
-    }
+    final config = _registration();
+    if (_closed) throw failure('Cancelled');
     _access = null;
     _account = null;
+    _refreshToken = null;
     _received = 0;
-    final result = await _request(
-      body: {
-        'client_id': _clientId, 'client_secret': _clientSecret,
-        'username': username.trim(), 'password': password,
-        // No messages, contact details, friends, files, wall or avatar scope.
-        'scope': 'CommonInfo,EducationalInfo',
-      },
-    );
-    if (result is! Map<String, dynamic>) throw failure('Response');
-    final token = result['accessToken'];
-    if (token is! String ||
-        token.isEmpty ||
-        token.length > 16384 ||
-        token.codeUnits.any((c) => c < 33 || c > 126)) {
+    final provider = codeProvider ?? oauthFlow?.authorize;
+    if (provider == null) throw failure('AuthorizationUnavailable');
+    final code = await provider(config);
+    if (_closed) throw failure('Cancelled');
+    if (code.isEmpty ||
+        code.length > 4096 ||
+        code.codeUnits.any((c) => c < 33 || c > 126)) {
       throw failure('Response');
     }
-    _access = token;
+    final response = await _request(
+      body: {
+        'code': code,
+        'client_id': config.clientId,
+        'client_secret': config.clientSecret,
+        'grant_type': 'AuthorizationCode',
+      },
+    );
+    _applyAuthorization(response);
     try {
       final user = await _request();
-      if (user is! Map<String, dynamic>) throw failure('Response');
-      _account = _identity(user);
-      _educationScope = true;
+      if (user is! Map<String, dynamic> || _identity(user) != _account) {
+        throw failure('AccountChanged');
+      }
       _profile(user);
     } catch (_) {
       _access = null;
       _account = null;
+      _refreshToken = null;
+      rethrow;
+    }
+  }
+
+  String _token(dynamic value) {
+    if (value is! String ||
+        value.isEmpty ||
+        value.length > 16384 ||
+        value.codeUnits.any((c) => c < 33 || c > 126)) {
+      throw failure('Response');
+    }
+    return value;
+  }
+
+  void _applyAuthorization(dynamic raw, {String? expectedAccount}) {
+    if (raw is! Map<String, dynamic>) throw failure('Response');
+    final access = _token(raw['accessToken']);
+    final account = _identity({'id': raw['user'], 'id_str': raw['user_str']});
+    if (expectedAccount != null && expectedAccount != account) {
+      throw failure('AccountChanged');
+    }
+    final scope = raw['scope'];
+    if (scope is! String || scope.length > 4096) throw failure('ScopeDenied');
+    final permissions = scope
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .toSet();
+    if (!permissions.containsAll({'commoninfo', 'educationalinfo'})) {
+      throw failure('ScopeDenied');
+    }
+    final seconds = raw['expiresIn'];
+    if (seconds != null &&
+        (seconds is! int || seconds <= 0 || seconds > 366 * 86400)) {
+      throw failure('Response');
+    }
+    final refresh = raw['refreshToken'] == null
+        ? null
+        : _token(raw['refreshToken']);
+    _access = access;
+    _account = account;
+    _refreshToken = refresh;
+    _educationScope = true;
+    _expiresAt = seconds == null
+        ? null
+        : clock().add(Duration(seconds: seconds as int));
+  }
+
+  Future<void> _renew() async {
+    final config = _registration(), refresh = _refreshToken, account = _account;
+    if (refresh == null || account == null) throw failure('SessionExpired');
+    final response = await _request(
+      body: {
+        'grant_type': 'RefreshToken',
+        'refreshToken': refresh,
+        'client_id': config.clientId,
+        'client_secret': config.clientSecret,
+      },
+    );
+    try {
+      _applyAuthorization(response, expectedAccount: account);
+    } catch (_) {
+      close();
       rethrow;
     }
   }
@@ -463,7 +576,23 @@ class KundelikClient implements DiaryAccountClient {
   Future<Diary> refresh() async {
     if (!authenticated) throw failure('SessionExpired');
     _received = 0;
-    final user = await _request();
+    bool renewed = false;
+    if (_expiresAt != null && !clock().isBefore(_expiresAt!)) {
+      await _renew();
+      renewed = true;
+    }
+    dynamic user;
+    try {
+      user = await _request();
+    } on KundelikFailure catch (error) {
+      if (error.key != 'kundelikSessionExpired' ||
+          renewed ||
+          _refreshToken == null) {
+        rethrow;
+      }
+      await _renew();
+      user = await _request();
+    }
     if (user is! Map<String, dynamic>) throw failure('Response');
     final profile = _profile(user);
     if (user['personId_str'] == null && user['personId'] == null) {
@@ -485,7 +614,10 @@ class KundelikClient implements DiaryAccountClient {
     if (!authenticated) throw failure('SessionExpired');
     return {
       'provider': 'kundelik',
-      'version': 2,
+      'version': 3,
+      'clientId': _registration().clientId,
+      'refresh': _refreshToken,
+      'expiresAt': _expiresAt?.toIso8601String(),
       'educationScope': _educationScope,
       'accountKey': _account,
       'access': _access,
@@ -494,10 +626,11 @@ class KundelikClient implements DiaryAccountClient {
 
   @override
   void restoreSession(Map<String, dynamic> value) {
-    if (_closed ||
-        value['provider'] != 'kundelik' ||
-        !{1, 2}.contains(value['version'])) {
-      throw failure('Response');
+    if (_closed || value['provider'] != 'kundelik' || value['version'] != 3) {
+      throw failure('SessionUpgrade');
+    }
+    if (value['clientId'] != _registration().clientId) {
+      throw failure('SessionUpgrade');
     }
     final account = _identity({'id': value['accountKey']}),
         token = value['access'];
@@ -507,8 +640,20 @@ class KundelikClient implements DiaryAccountClient {
         token.codeUnits.any((c) => c < 33 || c > 126)) {
       throw failure('Response');
     }
+    final educationScope = value['educationScope'] == true;
+    if (!educationScope) throw failure('ScopeDenied');
+    final refreshToken = value['refresh'] == null
+        ? null
+        : _token(value['refresh']);
+    final expiry = value['expiresAt'];
+    if (expiry != null &&
+        (expiry is! String || DateTime.tryParse(expiry) == null)) {
+      throw failure('Response');
+    }
+    _expiresAt = expiry == null ? null : DateTime.parse(expiry as String);
     _account = account;
-    _educationScope = value['version'] == 2 && value['educationScope'] == true;
+    _educationScope = educationScope;
+    _refreshToken = refreshToken;
     _access = token;
   }
 
@@ -517,6 +662,9 @@ class KundelikClient implements DiaryAccountClient {
     _closed = true;
     _access = null;
     _account = null;
+    _refreshToken = null;
+    _expiresAt = null;
+    oauthFlow?.close();
     _http.close(force: true);
   }
 }
