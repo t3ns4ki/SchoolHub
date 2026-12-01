@@ -4,7 +4,7 @@
 
 ## Что подтверждено
 
-Обычные публичные запросы без аккаунта получили: главная страница API — HTTP 200; Swagger UI после штатного перенаправления на `index/index.html` — HTTP 200; JSON Partners API 2.0 — HTTP 200; `/v2/users/me` без токена — HTTP 401 `tokenRequired`. Это подтверждает доступность публичных маршрутов в момент проверки, но не успешный вход или доступ к конкретной школе. До перехода на официальный клиент выполнялся также единственный пустой запрос к известному legacy-маршруту: HTTP 400 `parameterInvalid`; пароли не отправлялись. Сканирования и попыток обхода защиты не было.
+Обычные публичные запросы без аккаунта получили: главная страница API — HTTP 200; Swagger UI после штатного перенаправления на `index/index.html` — HTTP 200; JSON Partners API 2.0 — HTTP 200; `/v2/users/me` без токена — HTTP 401 `tokenRequired`; документированный POST `/v2/authorizations` с пустым JSON, без учётных данных — HTTP 400 `parameterInvalid`. Это подтверждает доступность публичных маршрутов в момент проверки, но не успешный вход или доступ к конкретной школе. До перехода на официальный клиент выполнялся также единственный пустой запрос к известному legacy-маршруту: HTTP 400 `parameterInvalid`; пароли не отправлялись. Сканирования и попыток обхода защиты не было.
 
 Источники: [официальное описание API и OAuth](https://api.kundelik.kz/), [Swagger UI](https://api.kundelik.kz/partners/swagger/ui/index), [машиночитаемая схема](https://api.kundelik.kz/swagger/partners_2.0/swagger.json). SHA-256 исследованной схемы: `9acebba82d1cf321d49182b9fd9cb8adaeb1a5cd90af5976ab0948d81971fb3a`.
 
@@ -53,11 +53,56 @@
 
 ## Проверки
 
-Окончательные результаты CI будут внесены после завершения прогонов. Локально выполняются только форматирование, анализ исходников и проверка секретов. Полные тесты и сборки — на чистых GitHub runners; Android-эмулятор на ноутбуке пользователя не запускается. Реальная авторизация, полнота школьных данных, принятие redirect провайдером и работа на физических устройствах не проверены и не отмечаются успешными.
+Проверена функциональная ревизия `2219d8ad43de4515c91de3f55406ce1920a3b3f7`: [GitHub CI, все четыре задания успешны](https://github.com/t3ns4ki/SchoolHub/actions/runs/46575518510).
+
+| Окружение | Подтверждённый результат |
+| --- | --- |
+| Linux / Ubuntu 24.04 | flutter analyze без замечаний; 197 тестов; release-сборка; первый запуск в пустом каталоге; изолированный libsecret |
+| Flatpak | Сборка в SDK/runtime, установка в sandbox, первый запуск и повторное чтение данных; отдельная Secret Service и зашифрованный workspace |
+| Windows runner | flutter analyze без замечаний; 193 успешных теста и 4 ожидаемых пропуска проверок, использующих инструменты Linux; сборка, установщик и запуск с новым профилем |
+| Android API 24 | flutter analyze без замечаний; 197 тестов; debug/release и lint; нативные SQLite/Keystore, пустой профиль и запуск AOT-релиза, импорт вымышленного демодневника и сохранение после перезапуска |
+| Android API 35 | flutter analyze без замечаний; 197 тестов; release ARMv7/ARM64/x86_64 и lint; SQLite/Keystore, первый запуск, AOT и сохранение после перезапуска |
+
+Проверки используют только вымышленные данные. Тесты охватывают обмен кода без отправки пароля, минимальные права, недействительный state/Host/метод/путь и дубликаты callback-параметров, отмену/тайм-аут/ошибку запуска браузера, обновление и отказ refresh token, смену владельца токена, HTTP-ошибки, шифрованную регистрацию, изоляцию аккаунтов, повреждение настройки и сохранность BilimClass. Дополнительно исправлен подтверждённый сбой чтения accountKey закрытого клиента при переключении платформ; регрессионный тест проверяет переход в BilimClass после отклонения Kundelik-сессии.
+
+Все 17 маршрутов клиента найдены в полученной официальной Swagger-схеме. Для 19 новых ключей интерфейса проверено наличие RU/KK/EN; формы тестировались при ширине 320 пикселей в Material 3 Expressive и Transparent. Локально выполнены только форматирование, анализ исходников, синтаксическая проверка shell и проверки секретов. check-secrets и Gitleaks не нашли секретов в проверяемых файлах/истории; это не математическая гарантия их отсутствия. Тяжёлые тесты и сборки выполнены в GitHub CI. Локальный Android-эмулятор не запускался.
+
+Промежуточные ошибки не скрыты: один Android build получил Maven HTTP 429; в другом прогоне API 35 нативные SQLite/Keystore прошли, но startup JSON не появился в срок. Точная причина этого единичного сбоя не установлена. Эти попытки не отмечены успешными. Добавлены сбор ограниченного журнала/снимка при неудаче и запрет запуска разрушительного тестового сценария вне одноразового CI-эмулятора; локально подтверждён отказ до вызова adb. Итоговый прогон последней функциональной ревизии полностью прошёл. Физические устройства и возможную редкую нестабильность запуска ещё следует проверить перед публичным релизом.
+
+Настоящие авторизация, полнота школьных данных, принятие redirect провайдером и работа OAuth на физических устройствах не проверены. Зелёный CI не доказывает доступ SchoolHub к реальному API. Общий секрет приложения не добавлен в сборки. Подписанные публичные установщики предыдущего релиза не заменялись этими неподписанными CI-артефактами. Последующий коммит документации не меняет проверенный код.
 
 ## Изменённые файлы
 
-Основная логика: `lib/data/kundelik.dart`, новый `lib/data/kundelik_oauth.dart`, `lib/data/kundelik_diary.dart`, `lib/core/store.dart`. Интерфейс и переводы: новый `lib/ui/kundelik_login.dart`, `lib/ui/bilimclass_login.dart`, `lib/ui/settings.dart`, `lib/core/strings.dart`. Версия: `pubspec.yaml`, `lib/core/app_info.dart`, Flatpak metainfo. Тесты: kundelik_test, kundelik_education_test, kundelik_diagnostics_test, новый kundelik_oauth_test, kundelik_ui_test, bilimclass_credentials_test, security/tls_loopback_test и синтетический helper. Документация: этот отчёт, README.md, docs/KUNDELIK.md, docs/KUNDELIK_DIAGNOSTICS.md.
+Относительно исходной ревизии `63255b5` изменены следующие файлы (включая подготовленную диагностику сборки 14):
+
+```text
+KUNDELIK_API_REPORT.md
+README.md
+docs/KUNDELIK.md
+docs/KUNDELIK_DIAGNOSTICS.md
+docs/LOCAL_STORAGE.md
+flatpak/io.github.t3ns4ki.SchoolHub.metainfo.xml
+lib/core/app_info.dart
+lib/core/store.dart
+lib/core/strings.dart
+lib/data/kundelik.dart
+lib/data/kundelik_diary.dart
+lib/data/kundelik_oauth.dart
+lib/ui/bilimclass_login.dart
+lib/ui/kundelik_login.dart
+lib/ui/settings.dart
+lib/ui/sync_status.dart
+pubspec.yaml
+scripts/test-android-device.sh
+test/bilimclass_credentials_test.dart
+test/kundelik_diagnostics_test.dart
+test/kundelik_education_test.dart
+test/kundelik_oauth_test.dart
+test/kundelik_test.dart
+test/kundelik_ui_test.dart
+test/security/tls_loopback_test.dart
+test/support/kundelik_oauth_fixture.dart
+```
 
 ## Что осталось
 
